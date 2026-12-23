@@ -30,16 +30,26 @@ STATES = {
 # Länder, deren amtliche Lagebezugssystem-Zone 33 ist
 ZONE33 = {"BE", "BB", "MV", "SN"}
 
-# Offene WFS-Dienste mit Flurstücken (Open Data). Weitere Länder in geo_wfs.json ergänzen.
+# Offene WFS-Dienste mit Flurstücken und Gebäuden (Open Data der Vermessungsverwaltungen).
+# "status": "geprüft" = von hier aus mit echtem Abruf getestet; "ungeprüft" = Adresse aus den
+# Diensteverzeichnissen, aus dem Rechenzentrum nicht erreichbar (TLS-Abbruch) – aus Deutschland
+# erreichbar. Bayern und Baden-Württemberg geben ALKIS-Vektordaten nur mit Vereinbarung ab.
+# Weitere oder geänderte Dienste in geo_wfs.json eintragen (gleiche Struktur).
+_AVE = ["ave:Flurstueck", "ave:GebaeudeBauwerk"]
 WFS: dict[str, list[dict]] = {
-    "NW": [
-        {"url": "https://www.wfs.nrw.de/geobasis/wfs_nw_alkis_vereinfacht", "version": "2.0.0",
-         "types": ["ave:Flurstueck", "ave:GebaeudeBauwerk"], "epsg": 25832},
-    ],
-    "BE": [
-        {"url": "https://gdi.berlin.de/services/wfs/alkis_flurstuecke", "version": "2.0.0",
-         "types": ["alkis_flurstuecke:flurstuecke"], "epsg": 25833},
-    ],
+    "NW": [{"url": "https://www.wfs.nrw.de/geobasis/wfs_nw_alkis_vereinfacht", "types": _AVE, "epsg": 25832, "status": "geprüft"}],
+    "BE": [{"url": "https://gdi.berlin.de/services/wfs/alkis_flurstuecke", "types": ["alkis_flurstuecke:flurstuecke"], "epsg": 25833, "status": "geprüft"}],
+    "BB": [{"url": "https://isk.geobasis-bb.de/ows/alkis_vereinf_wfs", "types": _AVE, "epsg": 25833, "status": "geprüft"}],
+    "SN": [{"url": "https://geodienste.sachsen.de/aaa/public_alkis/vereinf/wfs", "types": _AVE, "epsg": 25833, "status": "geprüft"}],
+    "NI": [{"url": "https://opendata.lgln.niedersachsen.de/doorman/noauth/alkis_wfs_einfach", "types": _AVE, "epsg": 25832, "status": "geprüft"}],
+    "HB": [{"url": "https://opendata.lgln.niedersachsen.de/doorman/noauth/alkishb_wfs_sf", "types": ["adv:AX_Flurstueck", "adv:AX_Gebaeude"], "epsg": 25832, "status": "geprüft"}],
+    "MV": [{"url": "https://www.geodaten-mv.de/dienste/alkis_wfs_einfach", "types": _AVE, "epsg": 25833, "status": "geprüft"}],
+    "TH": [{"url": "https://www.geoproxy.geoportal-th.de/geoproxy/services/adv_alkis_wfs", "types": _AVE, "epsg": 25832, "status": "geprüft"}],
+    "RP": [{"url": "https://geo5.service24.rlp.de/wfs/alkis_rp.fcgi", "types": _AVE, "epsg": 25832, "status": "geprüft"}],
+    "HE": [{"url": "https://www.gds.hessen.de/wfs2/aaa-suite/cgi-bin/alkis/vereinf/wfs", "types": _AVE, "epsg": 25832, "status": "geprüft"}],
+    "SH": [{"url": "https://service.gdi-sh.de/WFS_SH_ALKIS_vereinf_OpenGBD", "types": _AVE, "epsg": 25832, "status": "ungeprüft"}],
+    "ST": [{"url": "https://www.geodatenportal.sachsen-anhalt.de/wss/service/ST_LVermGeo_ALKIS_WFS_OpenData/guest", "types": _AVE, "epsg": 25832, "status": "ungeprüft"}],
+    "HH": [{"url": "https://geodienste.hamburg.de/WFS_HH_ALKIS_vereinfacht", "types": _AVE, "epsg": 25832, "status": "ungeprüft"}],
 }
 
 
@@ -58,7 +68,34 @@ def _get(url: str, params: dict) -> bytes:
         return r.read()
 
 
+import threading
+import time
+
+_geo_lock = threading.Lock()
+_geo_last = [0.0]
+_geo_cache: dict[str, dict] = {}
+
+
 def geocode(q: str) -> dict:
+    """Adresse → Koordinaten (Nominatim, gedrosselt auf 1 Anfrage/s gemäß Nutzungsrichtlinie, mit Cache)."""
+    key = q.strip().lower()
+    if key in _geo_cache:
+        return _geo_cache[key]
+    with _geo_lock:
+        wait = 1.1 - (time.time() - _geo_last[0])
+        if wait > 0:
+            time.sleep(wait)
+        try:
+            res = _geocode(q)
+        finally:
+            _geo_last[0] = time.time()
+    if len(_geo_cache) > 500:
+        _geo_cache.pop(next(iter(_geo_cache)))
+    _geo_cache[key] = res
+    return res
+
+
+def _geocode(q: str) -> dict:
     """Adresse oder 'Breite, Länge' -> {lat, lon, land, display}."""
     m = re.fullmatch(r"\s*(-?\d+(?:\.\d+)?)\s*[,;\s]\s*(-?\d+(?:\.\d+)?)\s*", q)
     if m:

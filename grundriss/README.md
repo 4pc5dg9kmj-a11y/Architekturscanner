@@ -22,6 +22,39 @@ Assistent durch das Projekt:
 4. **Entwurfsziel** – schöne Architektur oder möglichst günstig.
 5. **Zusammenfassung** – alle abgeleiteten Vorgaben, dann „Grundriss erzeugen“.
 
+## Amtliche Daten automatisch (ohne eigenen Server)
+
+Die Seite ruft die Dienste direkt aus dem Browser ab – Adresse eingeben genügt:
+
+1. **Adresse → Koordinaten und Bundesland** (Nominatim/OpenStreetMap, 1 Anfrage/s).
+2. **Flurstücke und Gebäude** im Umkreis von 70 m aus dem offenen ALKIS-WFS des
+   Landes; das Flurstück am Adresspunkt wird übernommen – liegt dort eine
+   Straßen-/Wegeparzelle oder ein sehr großes Flurstück, das nächstgelegene
+   Baugrundstück (mit Hinweis). Straßenseite, Baufenster und Ausrichtung folgen.
+3. **Gelände** (Hangneigung, Raster) aus den AWS Terrain Tiles.
+4. Landesbauordnung, Abstandsflächen und Vollgeschossregeln aus dem Bundesland.
+
+| Land | Flurstücke/Gebäude | Stand |
+|---|---|---|
+| BB, BE, HB, HE, MV, NI, RP, SN, TH | offener ALKIS-WFS | mit echtem Abruf getestet |
+| NW | offener ALKIS-WFS | früher getestet; aus dem Test-Rechenzentrum zeitweise nicht erreichbar |
+| HH, SH, ST | offener ALKIS-WFS | Adresse aus Diensteverzeichnis, aus dem Test-Rechenzentrum nicht erreichbar |
+| BY, BW | nur mit Vereinbarung | Datei aus dem Geoportal laden |
+| SL | kein freier WFS bekannt | Datei aus dem Geoportal laden |
+
+In der **Claude-Vorschau** (Artifact) sind Abrufe externer Dienste gesperrt –
+dort bitte die Website-Version nutzen oder die Flurstücksdatei laden. Mit
+laufendem Server (`/grundriss/`) gehen die Abrufe über den Server
+(`scanner/geo.py`, Dienste dort und in `geo_wfs.json` konfigurierbar).
+
+### Als Website veröffentlichen (GitHub Pages)
+
+Repository → Settings → Pages → „Deploy from a branch“, Branch
+`claude/lucid-cray-ggy1ik` (bzw. nach dem Mergen den Standard-Branch), Ordner
+`/ (root)`. Danach läuft der Generator unter
+`https://4pc5dg9kmj-a11y.github.io/architekturscanner/grundriss/` – mit
+automatischem Datenabruf und als installierbare App.
+
 ## Fenster nach Richtlinien
 
 Fenster werden je Raum automatisch bemessen und angeordnet:

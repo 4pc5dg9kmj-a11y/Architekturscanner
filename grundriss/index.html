@@ -2214,6 +2214,7 @@ function fmtKennz(k, gmkName) {
   const m = String(k || '').replace(/\s/g, '').match(/^(\d{2})(\d{4})(\d{3}|_{3})(\d{5})([\d_]{0,4})/);
   if (!m) return k || '';
   const n = m[5].replace(/_/g, '');
+  if (gmkName && /^[\d\s]+$/.test(gmkName)) gmkName = ''; // nur Schlüsselnummer (NAS) – dann Nummer aus dem Kennzeichen
   return 'Gemarkung ' + (gmkName || +m[2]) + (/\d/.test(m[3]) ? ', Flur ' + (+m[3]) : '') + ', Flurstück ' + (+m[4]) + (n ? '/' + (+n) : '');
 }
 function parseGeo(text, name) {
@@ -2311,22 +2312,28 @@ $('bCoords').onclick = async () => {
   S.ctx.polys = []; useGeo(rings, null);
 };
 /* Live-Abruf über den lokalen Server (python server.py) */
+function geoUI() {
+  if (canGeo()) { $('liveBox').hidden = false; $('liveOff').firstChild.textContent = 'Oder eine Datei aus dem Geoportal laden (GeoJSON, ALKIS-GML, DXF, KML, Koordinaten). '; }
+  else $('liveOff').firstChild.textContent = VORSCHAU_HINWEIS + ' ';
+  renderTerrain();
+}
 async function checkServer() {
-  if (!/^https?:/.test(location.protocol) || window.claude) return;
-  try { const r = await fetch(GEO + 'ping'); if (r.ok) { hasServer = true; $('liveBox').hidden = false; $('liveOff').firstChild.textContent = 'Oder eine Datei aus dem Geoportal laden (GeoJSON, ALKIS-GML, DXF, KML, Koordinaten). '; } } catch (e) { }
+  if (!/^https?:/.test(location.protocol) || window.claude) { geoUI(); return; }
+  try { const r = await fetch(GEO + 'ping'); if (r.ok) hasServer = true; } catch (e) { }
+  geoUI();
 }
 $('bAddr').onclick = async () => {
   const q = $('addr').value.trim(); if (!q) return;
   $('liveNote').textContent = 'Suche Adresse und lade Flurstücke …';
   try {
-    const r = await fetch(GEO + 'flurstuecke?q=' + encodeURIComponent(q) + '&land=' + R().land), j = await r.json();
-    if (!r.ok || j.error) throw new Error(j.error || r.statusText);
+    const j = await geoFlurstuecke(q, R().land);
     if (j.land && LBO[j.land] && j.land !== R().land) { R().land = j.land; syncRuleInputs(); }
     const { rings } = parseGeo(j.gml, '');
     $('liveNote').textContent = `${j.display || q} · ${LBO[j.land]?.[0] || ''} · ${rings.filter(x => x.kind !== 'gebaeude').length} Flurstücke, ${rings.filter(x => x.kind === 'gebaeude').length} Gebäude`;
     S.ctx.polys = [];
     const polys = toLocal(rings, j.origin); S.ctx.polys = polys;
-    const hit = polys.filter(p => p.kind !== 'gebaeude' && inPoly(0, 0, p.pts)).sort((a, b) => Math.abs(polyArea(a.pts)) - Math.abs(polyArea(b.pts)))[0];
+    const pk = pickParcel(polys), hit = pk.hit;
+    if (pk.grund) $('liveNote').textContent += ' · ' + pk.grund + ' – anderes Flurstück antippen über „Flurstück antippen“.';
     if (j.gelaende) applyTerrain(j.gelaende, true);
     if (hit) { hit.live = true; finishPlot(hit.pts.slice(), hit.label, hit); } else { fitView(polys.flatMap(p => p.pts)); setMode('pick'); }
   } catch (err) { $('liveNote').textContent = 'Abruf fehlgeschlagen: ' + (err.message || err); }
@@ -2481,17 +2488,13 @@ function renderTerrain() {
   const t = terr(); if (document.activeElement !== $('tSlope')) $('tSlope').value = fmt(t.slope, 1).replace(',', '.');
   const dirs = [...$('tDir').options].map(o => +o.value), near = dirs.reduce((a, d) => Math.abs(normAng(d - t.dir)) < Math.abs(normAng(a - t.dir)) ? d : a, dirs[0]);
   $('tDir').value = String(near);
-  $('bTerrain').hidden = !hasServer;
+  $('bTerrain').hidden = !canGeo();
   $('tNote').textContent = (t.src ? 'Quelle: ' + t.src + '. ' : '') + (t.grid ? 'Geländeraster ' + t.grid.z.length + ' × ' + t.grid.z.length + ' Punkte im Abstand ' + t.grid.step + ' m. ' : '') +
     (hasSlope() ? `Gefälle ${fmt(t.slope, 1)} % nach ${$('tDir').selectedOptions[0].text} – Höhenunterschied über das Grundstück ca. ${fmt(t.slope / 100 * Math.sqrt(Math.abs(polyArea(S.plot.pts))), 1)} m.` : 'Ebenes Gelände.') + ' Manuell ändern verwirft das Raster und rechnet mit einer geneigten Ebene.';
 }
 $('tSlope').addEventListener('change', e => { pushUndo(); const t = terr(); t.slope = clamp(num(e.target.value), 0, 100); t.grid = null; t.src = 'manuell'; commit(true); });
 $('tDir').addEventListener('change', e => { pushUndo(); const t = terr(); t.dir = +e.target.value; t.grid = null; t.src = 'manuell'; commit(true); });
-async function fetchTerrain(q) {
-  const r = await fetch(GEO + 'gelaende?q=' + encodeURIComponent(q)), j = await r.json();
-  if (!r.ok || j.error) throw new Error(j.error || r.statusText);
-  return j;
-}
+async function fetchTerrain(q) { return geoGelaende(q); }
 function applyTerrain(j, originShift) {
   const t = terr(); t.slope = j.neigung; t.dir = j.richtung; t.src = j.quelle; t.hoehe = j.hoehe;
   t.grid = originShift === false ? null : { step: j.step, k: j.k, z: j.z };
@@ -2720,6 +2723,121 @@ $('b3d2').onclick = () => set3D(true);
 }
 
 const GEO = /^https?:/.test(location.protocol) ? '/api/geo/' : 'api/geo/';
+/* ================= Geodaten direkt aus dem Browser (ohne eigenen Server) =================
+   Adresssuche: Nominatim (OpenStreetMap). Flurstücke und Gebäude: offene ALKIS-WFS der Länder.
+   Gelände: AWS Terrain Tiles. Alle Dienste erlauben Abrufe aus dem Browser (CORS).
+   In der Claude-Vorschau sind externe Abrufe gesperrt – dort Datei-Import oder Website-Version. */
+const AVE = ['ave:Flurstueck', 'ave:GebaeudeBauwerk'];
+const WFS_DIENSTE = {
+  NW: ['https://www.wfs.nrw.de/geobasis/wfs_nw_alkis_vereinfacht', AVE, 25832],
+  BE: ['https://gdi.berlin.de/services/wfs/alkis_flurstuecke', ['alkis_flurstuecke:flurstuecke'], 25833],
+  BB: ['https://isk.geobasis-bb.de/ows/alkis_vereinf_wfs', AVE, 25833],
+  SN: ['https://geodienste.sachsen.de/aaa/public_alkis/vereinf/wfs', AVE, 25833],
+  NI: ['https://opendata.lgln.niedersachsen.de/doorman/noauth/alkis_wfs_einfach', AVE, 25832],
+  HB: ['https://opendata.lgln.niedersachsen.de/doorman/noauth/alkishb_wfs_sf', ['adv:AX_Flurstueck', 'adv:AX_Gebaeude'], 25832],
+  MV: ['https://www.geodaten-mv.de/dienste/alkis_wfs_einfach', AVE, 25833],
+  TH: ['https://www.geoproxy.geoportal-th.de/geoproxy/services/adv_alkis_wfs', AVE, 25832],
+  RP: ['https://geo5.service24.rlp.de/wfs/alkis_rp.fcgi', AVE, 25832],
+  HE: ['https://www.gds.hessen.de/wfs2/aaa-suite/cgi-bin/alkis/vereinf/wfs', AVE, 25832],
+  SH: ['https://service.gdi-sh.de/WFS_SH_ALKIS_vereinf_OpenGBD', AVE, 25832],
+  ST: ['https://www.geodatenportal.sachsen-anhalt.de/wss/service/ST_LVermGeo_ALKIS_WFS_OpenData/guest', AVE, 25832],
+  HH: ['https://geodienste.hamburg.de/WFS_HH_ALKIS_vereinfacht', AVE, 25832]
+};
+const OHNE_WFS = { BY: 'Bayern gibt ALKIS-Flurstücke als Vektordaten nur mit Vereinbarung ab', BW: 'Baden-Württemberg gibt ALKIS-Flurstücke als Vektordaten nur mit Nutzungsvereinbarung ab', SL: 'Für das Saarland ist kein frei nutzbarer Flurstücks-WFS bekannt' };
+const STATE_KEY = { 'Baden-Württemberg': 'BW', 'Bayern': 'BY', 'Berlin': 'BE', 'Brandenburg': 'BB', 'Bremen': 'HB', 'Hamburg': 'HH', 'Hessen': 'HE', 'Mecklenburg-Vorpommern': 'MV', 'Niedersachsen': 'NI', 'Nordrhein-Westfalen': 'NW', 'Rheinland-Pfalz': 'RP', 'Saarland': 'SL', 'Sachsen': 'SN', 'Sachsen-Anhalt': 'ST', 'Schleswig-Holstein': 'SH', 'Thüringen': 'TH' };
+const directGeo = () => !window.claude && /^https?:/.test(location.protocol); // in der Claude-Vorschau blockiert, aus file:// lehnt Nominatim ab
+let lastNom = 0; const nomCache = {};
+async function geocodeDirect(q) {
+  const key = q.trim().toLowerCase(); if (nomCache[key]) return nomCache[key];
+  const m = q.trim().match(/^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/);
+  const wait = 1100 - (Date.now() - lastNom); if (wait > 0) await new Promise(r => setTimeout(r, wait)); lastNom = Date.now();
+  const url = m ? `https://nominatim.openstreetmap.org/reverse?format=jsonv2&addressdetails=1&lat=${m[1]}&lon=${m[2]}`
+    : `https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&countrycodes=de&limit=1&q=${encodeURIComponent(q)}`;
+  const r = await fetch(url, { headers: { 'Accept-Language': 'de' } }); if (!r.ok) throw new Error('Adresssuche: HTTP ' + r.status);
+  let j = await r.json(); if (Array.isArray(j)) j = j[0]; if (!j) throw new Error('Adresse nicht gefunden');
+  const st = j.address?.state || (j.address?.city === 'Berlin' ? 'Berlin' : j.address?.city === 'Hamburg' ? 'Hamburg' : j.address?.city === 'Bremen' || j.address?.city === 'Bremerhaven' ? 'Bremen' : '');
+  return nomCache[key] = { lat: +j.lat, lon: +j.lon, land: STATE_KEY[st] || null, display: j.display_name };
+}
+function toUTM(lat, lon, zone) { // ETRS89 / UTM (GRS80)
+  const a = 6378137, f = 1 / 298.257222101, k0 = 0.9996, e2 = f * (2 - f), ep2 = e2 / (1 - e2);
+  const phi = rad(lat), lam = rad(lon), lam0 = rad(zone * 6 - 183), N = a / Math.sqrt(1 - e2 * Math.sin(phi) ** 2);
+  const T = Math.tan(phi) ** 2, C = ep2 * Math.cos(phi) ** 2, A = Math.cos(phi) * (lam - lam0);
+  const M = a * ((1 - e2 / 4 - 3 * e2 ** 2 / 64 - 5 * e2 ** 3 / 256) * phi - (3 * e2 / 8 + 3 * e2 ** 2 / 32 + 45 * e2 ** 3 / 1024) * Math.sin(2 * phi) + (15 * e2 ** 2 / 256 + 45 * e2 ** 3 / 1024) * Math.sin(4 * phi) - (35 * e2 ** 3 / 3072) * Math.sin(6 * phi));
+  const E = 500000 + k0 * N * (A + (1 - T + C) * A ** 3 / 6 + (5 - 18 * T + T ** 2 + 72 * C - 58 * ep2) * A ** 5 / 120);
+  const No = k0 * (M + N * Math.tan(phi) * (A ** 2 / 2 + (5 - T + 9 * C + 4 * C ** 2) * A ** 4 / 24 + (61 - 58 * T + T ** 2 + 600 * C - 330 * ep2) * A ** 6 / 720));
+  return [E, No];
+}
+async function flurstueckeDirect(q, landHint, radius = 70) {
+  const g = await geocodeDirect(q), land = g.land || landHint, d = WFS_DIENSTE[land];
+  if (!d) throw new Error((OHNE_WFS[land] || 'Für ' + (LBO[land]?.[0] || 'dieses Land') + ' ist kein offener Flurstücksdienst hinterlegt') + ' – bitte die Flurstücksdatei aus dem Geoportal laden.');
+  const [url, types, epsg] = d, [e, n] = toUTM(g.lat, g.lon, epsg % 100), crs = 'urn:ogc:def:crs:EPSG::' + epsg, parts = [], errs = [];
+  await Promise.all(types.map(async typ => {
+    const p = new URLSearchParams({ SERVICE: 'WFS', REQUEST: 'GetFeature', VERSION: '2.0.0', TYPENAMES: typ, TYPENAME: typ, BBOX: `${e - radius},${n - radius},${e + radius},${n + radius},${crs}`, SRSNAME: crs, COUNT: 300 });
+    try {
+      const r = await fetch(url + '?' + p); const t = await r.text();
+      if (!r.ok || /ExceptionReport/.test(t.slice(0, 2000))) throw new Error('HTTP ' + r.status + ' ' + t.replace(/<[^>]+>/g, ' ').slice(0, 160));
+      parts.push(t.replace(/^<\?xml[^>]*\?>/, ''));
+    } catch (err) { errs.push(typ + ': ' + (err.message || err)); }
+  }));
+  if (!parts.length) throw new Error('Flurstücksdienst ' + LBO[land][0] + ' nicht erreichbar (' + errs.join('; ') + ')');
+  let gelaende = null; try { gelaende = await gelaendeDirect(g.lat, g.lon); } catch (err) { errs.push('Gelände: ' + err.message); }
+  return { gml: '<Sammlung>' + parts.join('') + '</Sammlung>', origin: [e, n], land, display: g.display, warnings: errs, gelaende };
+}
+const tileCache = {};
+async function terrTile(z, x, y) {
+  const k = z + '/' + x + '/' + y; if (tileCache[k]) return tileCache[k];
+  return tileCache[k] = (async () => {
+    const r = await fetch(`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${k}.png`); if (!r.ok) throw new Error('Geländekachel HTTP ' + r.status);
+    const bmp = await createImageBitmap(await r.blob()), c = document.createElement('canvas'); c.width = c.height = 256;
+    const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(bmp, 0, 0); return g.getImageData(0, 0, 256, 256).data;
+  })();
+}
+async function hoeheDirect(lat, lon, z = 15) {
+  const n = 2 ** z, px = (lon + 180) / 360 * n * 256 - 0.5, py = (1 - Math.asinh(Math.tan(rad(lat))) / Math.PI) / 2 * n * 256 - 0.5;
+  const x0 = Math.floor(px), y0 = Math.floor(py), dx = px - x0, dy = py - y0;
+  const at = async (X, Y) => { const d = await terrTile(z, Math.floor(X / 256), Math.floor(Y / 256)), i = ((Y % 256) * 256 + (X % 256)) * 4; return d[i] * 256 + d[i + 1] + d[i + 2] / 256 - 32768; };
+  const [a, b, c, e] = await Promise.all([at(x0, y0), at(x0 + 1, y0), at(x0, y0 + 1), at(x0 + 1, y0 + 1)]);
+  return a * (1 - dx) * (1 - dy) + b * dx * (1 - dy) + c * (1 - dx) * dy + e * dx * dy;
+}
+async function gelaendeDirect(lat, lon, radius = 60, step = 10) {
+  const k = Math.floor(radius / step), my = 110540, mx = 111320 * Math.cos(rad(lat)), grid = [], pts = [];
+  for (let j = -k; j <= k; j++) { const row = []; for (let i = -k; i <= k; i++) { const x = i * step, y = j * step, h = await hoeheDirect(lat - y / my, lon + x / mx); row.push(h); if (Math.hypot(x, y) <= 40) pts.push([x, y, h]); } grid.push(row); }
+  // Ebene z = a + bx·x + by·y (kleinste Quadrate)
+  const S2 = f => sum(pts.map(f)), n = pts.length, sx = S2(p => p[0]), sy = S2(p => p[1]), sz = S2(p => p[2]), sxx = S2(p => p[0] * p[0]), syy = S2(p => p[1] * p[1]), sxy = S2(p => p[0] * p[1]), sxz = S2(p => p[0] * p[2]), syz = S2(p => p[1] * p[2]);
+  const det = m => m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+  const M = [[n, sx, sy], [sx, sxx, sxy], [sy, sxy, syy]], v = [sz, sxz, syz], D = det(M) || 1;
+  const [a, bx, by] = [0, 1, 2].map(c => det(M.map((row, r) => row.map((x, cc) => cc === c ? v[r] : x))) / D);
+  const base = Math.round(a * 100) / 100;
+  return { hoehe: base, neigung: Math.round(Math.hypot(bx, by) * 1000) / 10, richtung: Math.round(Math.atan2(-by, -bx) * 1800 / Math.PI) / 10, step, k, z: grid.map(r => r.map(h => Math.round((h - base) * 100) / 100)), quelle: 'AWS Terrain Tiles (SRTM/EU-DEM, ca. 30 m Raster)' };
+}
+/* Einheitlicher Zugang: eigener Server → direkt aus dem Browser → Hinweis */
+async function geoFlurstuecke(q, land) {
+  if (hasServer) { const r = await fetch(GEO + 'flurstuecke?q=' + encodeURIComponent(q) + '&land=' + (land || '')), j = await r.json(); if (!r.ok || j.error) throw new Error(j.error || r.statusText); return j; }
+  if (directGeo()) return flurstueckeDirect(q, land);
+  throw new Error(VORSCHAU_HINWEIS);
+}
+async function geoGelaende(q) {
+  if (hasServer) { const r = await fetch(GEO + 'gelaende?q=' + encodeURIComponent(q)), j = await r.json(); if (!r.ok || j.error) throw new Error(j.error || r.statusText); return j; }
+  if (directGeo()) { const g = await geocodeDirect(q), t = await gelaendeDirect(g.lat, g.lon); return { ...t, land: g.land, display: g.display }; }
+  throw new Error(VORSCHAU_HINWEIS);
+}
+const WEB_URL = 'https://4pc5dg9kmj-a11y.github.io/architekturscanner/grundriss/';
+const VORSCHAU_HINWEIS = 'In der Claude-Vorschau sind Abrufe externer Dienste gesperrt. In der Website-/App-Version (' + WEB_URL + ') werden Flurstück, Nachbargebäude und Gelände automatisch geladen – hier bitte die Flurstücksdatei aus dem Geoportal laden.';
+const canGeo = () => hasServer || directGeo();
+/* Flurstück zur Adresse wählen: das am Adresspunkt – außer es ist unplausibel (Straße/Weg: sehr groß
+   oder schmal-lang); dann das nächstgelegene Flurstück üblicher Baugrundstücksgröße mit Gebäude oder ohne. */
+function pickParcel(polys) {
+  const fl = polys.filter(p => p.kind !== 'gebaeude' && p.pts.length >= 3), gb = polys.filter(p => p.kind === 'gebaeude');
+  const info = p => { const a = Math.abs(polyArea(p.pts)), per = sum(p.pts.map((q, i) => { const r = p.pts[(i + 1) % p.pts.length]; return Math.hypot(r[0] - q[0], r[1] - q[1]); })); return { p, a, compact: 4 * Math.PI * a / (per * per || 1) }; };
+  const plausible = x => x.a >= 120 && x.a <= 6000 && x.compact > 0.18;
+  const at = fl.filter(p => inPoly(0, 0, p.pts)).map(info).sort((a, c) => a.a - c.a)[0];
+  if (at && plausible(at)) return { hit: at.p, sicher: true };
+  const dist = p => inPoly(0, 0, p.pts) ? 0 : Math.min(...p.pts.map((q, i) => distSeg([0, 0], q, p.pts[(i + 1) % p.pts.length])));
+  const near = fl.map(info).filter(plausible).map(x => ({ ...x, d: dist(x.p) - (gb.some(g => inPoly(...g.pts[0], x.p.pts)) ? 3 : 0) })).filter(x => x.d < 30).sort((a, c) => a.d - c.d)[0];
+  if (near) return { hit: near.p, sicher: false, grund: at ? 'Am Adresspunkt liegt ein ' + (at.compact <= 0.18 ? 'schmales, langes Flurstück (Straße/Weg?)' : 'sehr großes Flurstück (' + fmt(at.a) + ' m²)') + ' – nächstgelegenes Baugrundstück gewählt' : 'Adresspunkt liegt in keinem Flurstück – nächstgelegenes gewählt' };
+  return at ? { hit: at.p, sicher: false, grund: 'Flurstück am Adresspunkt ungewöhnlich (' + fmt(at.a) + ' m²) – bitte prüfen' } : { hit: null };
+}
+
 /* ================= Assistent: Schritt für Schritt vom Grundstück zum Grundriss ================= */
 /* Bundesland aus der Postleitzahl (Leitregionen, mit Ausnahmen an Landesgrenzen) */
 const PLZ2 = { '01': 'SN', '02': 'SN', '03': 'BB', '04': 'SN', '06': 'ST', '07': 'TH', '08': 'SN', '09': 'SN', '10': 'BE', '12': 'BE', '13': 'BE', '14': 'BB', '15': 'BB', '16': 'BB', '17': 'MV', '18': 'MV', '19': 'MV',
@@ -2809,14 +2927,14 @@ function wizLandNote() {
 function wizBody() {
   const pj = PJ, ch = (key, v, t) => `<button class="chip ${pj[key] === v ? 'on' : ''}" data-wc="${key}" data-v="${v}">${t}</button>`;
   const numIn = (key, label, min, max) => `<label class="f"><span>${label}</span><input type="number" data-w="${key}" min="${min}" max="${max}" step="1" value="${pj[key]}"></label>`;
-  if (wizStep === 0) return `<p class="note">Wo soll gebaut werden? Aus der Adresse ergeben sich Bundesland, Bauordnung und – mit laufendem Server – das amtliche Flurstück.</p>
+  if (wizStep === 0) return `<p class="note">Wo soll gebaut werden? Aus der Adresse ergeben sich automatisch Bundesland und Bauordnung, das amtliche Flurstück mit Nachbargebäuden und das Gelände.</p>
     <div class="row"><input type="search" data-w="addr" id="wAddr" value="${esc(pj.addr)}" placeholder="Straße Nr., PLZ Ort" style="flex:1"><button class="btn pri" id="wFind">Übernehmen</button></div>
     <div id="wLand">${wizLandNote()}</div>
-    <p class="note" style="margin-top:14px"><b>Gelände</b> – ${terr().src ? esc(terr().src) + ': ' : ''}${hasSlope() ? fmt(terr().slope, 1) + ' % Gefälle nach ' + dirName(terr().dir) : 'eben'}${hasServer ? '' : ' (mit laufendem Server automatisch aus dem Geländemodell)'}</p>
+    <p class="note" style="margin-top:14px"><b>Gelände</b> – ${terr().src ? esc(terr().src) + ': ' : ''}${hasSlope() ? fmt(terr().slope, 1) + ' % Gefälle nach ' + dirName(terr().dir) : 'eben'}${canGeo() ? '' : ' (in der Website-/App-Version automatisch aus dem Geländemodell)'}</p>
     <div class="row"><label class="f" style="flex:1"><span>Hangneigung (%)</span><input type="number" data-tw="slope" min="0" max="100" step="0.5" value="${+fmt(terr().slope, 1).replace(',', '.')}"></label>
     <label class="f" style="flex:1"><span>Gefälle nach</span><select data-tw="dir">${WDIRS.map(([v, t]) => `<option value="${v}" ${dirName(terr().dir) === t ? 'selected' : ''}>${t}</option>`).join('')}</select></label></div>
     <p class="note" style="margin-top:14px"><b>Grundstücksgrenze</b> ${pj.plotInfo ? '– ' + esc(pj.plotInfo) : ''}</p>
-    <div class="chips">${hasServer ? ch('plot', 'live', 'Amtliches Flurstück zur Adresse') : ''}${ch('plot', 'datei', 'Datei aus dem Geoportal')}${ch('plot', 'mass', 'Maße eingeben')}${ch('plot', 'none', 'Später festlegen')}</div>
+    ${canGeo() ? '' : `<p class="note">${esc(VORSCHAU_HINWEIS)}</p>`}<div class="chips">${canGeo() ? ch('plot', 'live', 'Amtliches Flurstück zur Adresse') : ''}${ch('plot', 'datei', 'Datei aus dem Geoportal')}${ch('plot', 'mass', 'Maße eingeben')}${ch('plot', 'none', 'Später festlegen')}</div>
     ${pj.plot === 'mass' ? `<div class="row"><label class="f"><span>Breite an der Straße (m)</span><input type="number" data-w="plotW" min="6" step="0.5" value="${pj.plotW}"></label><label class="f"><span>Tiefe (m)</span><input type="number" data-w="plotD" min="6" step="0.5" value="${pj.plotD}"></label></div>` : ''}
     ${pj.plot === 'datei' ? `<p class="note">Im Geoportal${pj.land ? ' ' + esc(LBO[pj.land][0]) + ' (<a href="' + PORTAL[pj.land] + '" target="_blank" rel="noopener">' + esc(PORTAL[pj.land].replace('https://', '')) + '</a>)' : ''} das Flurstück suchen und exportieren (GeoJSON, GML, DXF, KML).</p><div class="row"><button class="btn" id="wFile">Datei wählen …</button></div>` : ''}
     ${pj.plot === 'live' ? `<div class="row"><button class="btn" id="wLive">Flurstück abrufen</button></div>` : ''}`;
@@ -2880,7 +2998,8 @@ function renderWiz() {
 function wizAddr() {
   const a = PJ.addr.trim(); if (!a) return;
   const d = landFromAddress(a); if (d) { PJ.land = d.land; PJ.landSrc = d.src; R().land = d.land; } renderWiz();
-  if (hasServer && PJ.plot !== 'live') fetchTerrain(a).then(j => {
+  if (canGeo() && (PJ.plot === 'none' || PJ.plot === 'live') && (!PJ.land || WFS_DIENSTE[PJ.land])) { PJ.plot = 'live'; wizLive(); return; } // automatisch: Flurstück, Gebäude, Gelände
+  if (canGeo() && PJ.plot !== 'live') fetchTerrain(a).then(j => {
     applyTerrain(j, PJ.plot !== 'datei'); siteCache = null;
     if (j.land && LBO[j.land] && !/PLZ/.test(PJ.landSrc) ) { PJ.land = j.land; PJ.landSrc = 'erkannt über die amtliche Adresssuche'; R().land = j.land; }
     if ($('wiz').style.display === 'flex' && wizStep === 0) renderWiz();
@@ -2897,15 +3016,17 @@ async function wizLive() {
   if (!PJ.addr.trim()) { toast('Bitte zuerst die Adresse eingeben.'); return; }
   PJ.plotInfo = 'wird abgerufen …'; renderWiz();
   try {
-    const r = await fetch(GEO + 'flurstuecke?q=' + encodeURIComponent(PJ.addr) + '&land=' + (PJ.land || R().land)), j = await r.json();
-    if (!r.ok || j.error) throw new Error(j.error || r.statusText);
+    const j = await geoFlurstuecke(PJ.addr, PJ.land || R().land);
     if (j.land && LBO[j.land]) { PJ.land = j.land; PJ.landSrc = 'erkannt über die amtliche Adresssuche'; R().land = j.land; }
     if (j.gelaende) applyTerrain(j.gelaende, true);
     const polys = toLocal(parseGeo(j.gml, '').rings, j.origin); S.ctx.polys = polys;
-    const hit = polys.filter(p => p.kind !== 'gebaeude' && inPoly(0, 0, p.pts)).sort((a, b) => Math.abs(polyArea(a.pts)) - Math.abs(polyArea(b.pts)))[0];
+    const pk = pickParcel(polys), hit = pk.hit;
     if (!hit) throw new Error('kein Flurstück an der Adresse gefunden');
-    hit.live = true; adoptPlot(hit.pts.slice(), hit); PJ.plotInfo = (hit.label || 'Flurstück') + ', ' + fmt(Math.abs(polyArea(hit.pts))) + ' m² – Straßenseite erkannt';
-  } catch (err) { PJ.plotInfo = 'Abruf fehlgeschlagen: ' + (err.message || err); }
+    hit.live = true; adoptPlot(hit.pts.slice(), hit); PJ.plotInfo = (hit.label || 'Flurstück') + ', ' + fmt(Math.abs(polyArea(hit.pts))) + ' m² – Straßenseite erkannt' + (pk.grund ? '. Hinweis: ' + pk.grund + ' (später im Tab „Lage“ anderes antippen)' : '');
+  } catch (err) {
+    PJ.plotInfo = 'Abruf fehlgeschlagen: ' + (err.message || err);
+    try { applyTerrain(await fetchTerrain(PJ.addr), false); siteCache = null; } catch (e2) { } // Gelände trotzdem
+  }
   renderWiz();
 }
 function wizFinish() {
@@ -2998,7 +3119,7 @@ function start(hotData) {
 }
 new ResizeObserver(() => { const had = W; resize(); if (!had && S) fitView(); }).observe($('stage'));
 // Hilfsfunktion für automatisierte Tests: Bildschirmposition eines Raums
-window.grundrissTest = { pos(id, fx = 0.5, fy = 0.5) { const dm = dimsFor(S.b, S.plans), r = L[S.cur][id]; if (!r) return null; const [x, y] = ws(...l2w(r.x + r.w * fx, r.y + r.h * fy, dm)), b = cv.getBoundingClientRect(); return [b.left + x, b.top + y]; }, rooms: () => S.rooms.map(r => [r.id, r.name]), run: fn => fn({ S, R, recompute, applyGen, generateAll, commit, render3D, geschosse, siteInfo, AN, L }) };
+window.grundrissTest = { pos(id, fx = 0.5, fy = 0.5) { const dm = dimsFor(S.b, S.plans), r = L[S.cur][id]; if (!r) return null; const [x, y] = ws(...l2w(r.x + r.w * fx, r.y + r.h * fy, dm)), b = cv.getBoundingClientRect(); return [b.left + x, b.top + y]; }, rooms: () => S.rooms.map(r => [r.id, r.name]), run: fn => fn({ S, R, recompute, applyGen, generateAll, commit, render3D, geschosse, siteInfo, AN, L, parseGeo, toLocal, inPoly, polyArea, pickParcel }) };
 const hot = window.claude?.hot;
 if (hot?.ready) hot.ready(d => start(d)); else start(hot?.data ?? null);
 }
