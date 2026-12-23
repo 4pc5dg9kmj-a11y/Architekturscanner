@@ -24,6 +24,33 @@ Laden eines PDF-Lageplans nachgeladen). Läuft auf Handy, Tablet und PC.
 5. **Export**: PNG, SVG, DXF (Layer für Grundstück, Baufenster,
    Abstandsflächen, Wände, Türen, Fenster, Raumstempel), Projekt-JSON.
 
+## Entwurfsziel: schöne Architektur oder möglichst günstig
+
+Im Tab „Gebäude“ wählbar; der Plan wird danach neu geplant.
+
+**Schöne Architektur – frei gestalten:** großzügige Fenster, Wohnen über Eck,
+zum Garten (weg von der Straße) und zur Sonne, Kopfräume über die ganze
+Haustiefe erlaubt. Kosten werden nur angezeigt.
+
+**Möglichst günstig bauen** – eingearbeitete Kostenregeln:
+
+| Regel | Warum es spart |
+|---|---|
+| Deckenspannweite ≤ 5,0 m (einstellbar) | einfache Decke (ca. 18–20 cm) ohne Unterzug, tragende Flurwände übereinander |
+| Nassräume gebündelt und übereinander | ein Installationsstrang statt mehrerer (je Strang ca. 4.500 €) |
+| Kompakter Baukörper, Rechteck ohne Versprünge | wenig Außenwand und Ecken je m² Wohnfläche |
+| Zweigeschossig statt Bungalow | Dach und Bodenplatte verteilen sich auf mehr Fläche |
+| Geschosse gleich groß („Geschosse ausgleichen“) | keine gebaute Leerfläche |
+| Fenster nur nach Bedarf (≥ 1/8 der Fläche) | Fenster kosten ein Vielfaches der Wand |
+| Außenmaße im 12,5-cm-Mauerwerksraster | weniger Zuschnitt und Verschnitt |
+| Gerade Treppe, Satteldach, Bodenplatte statt Keller | jeweils die günstigere Bauart |
+| Kurzer, nicht zu breiter Flur | weniger Verkehrsfläche |
+
+Eine **Grobkostenschätzung** (KG 300 + 400 nach DIN 276, Elementmethode mit
+Richtwerten, Preisstand 2026, ± 25 %, Preisniveau der Region einstellbar)
+zeigt Kosten je Bauteil, €/m² BGF und Nutzfläche sowie die Kostentreiber mit
+geschätzter Ersparnis. Sie ersetzt keine Kostenberechnung.
+
 ## Live-Abruf amtlicher Flurstücke
 
 Mit laufendem Server (`python server.py`, dann <http://localhost:8000/grundriss>)
