@@ -48,6 +48,22 @@ Layern und DXF-Export (AutoCAD/DWG-kompatibel).
 - **Projekt speichern/laden** als JSON (inkl. Foto, Layern, Maßketten).
 - Undo/Redo (Strg+Z / Strg+Y), Mehrfachauswahl per Rahmen, Löschen mit Entf.
 
+## Grundrissgenerator (neu)
+
+`grundriss/index.html` – aus einem **Raumbuch** entsteht sofort ein Grundriss.
+Läuft komplett im Browser (Handy, Tablet, PC), ohne Installation: Datei
+einfach öffnen oder bei laufendem Server <http://localhost:8000/grundriss>.
+
+- Räume per Finger oder Maus greifen und verschieben – der ganze Plan ordnet
+  sich live neu (an Raumkante andocken, in die Raummitte = tauschen, an den
+  Gebäuderand = ganze Seite).
+- Kubatur automatisch aus dem Raumbuch (Proportion frei) oder fest vorgegeben.
+- Lageplan als Bild/PDF laden, Maßstab kalibrieren, Grundstücksgrenze
+  nachzeichnen, **Abstand je Grenze** festlegen → Baufenster. Das Gebäude
+  verlässt das Baufenster nie (Verschieben, Skalieren, Drehen werden begrenzt).
+- Mehrere Geschosse, Nachbarschaftswünsche, automatische Varianten, GRZ/GFZ.
+- Export: PNG, SVG, DXF (Layer, Meter), Projekt als JSON. Undo/Redo.
+
 ## Installation & Start
 
 ```bash

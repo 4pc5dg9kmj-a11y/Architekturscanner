@@ -74,6 +74,11 @@ async def index():
     return FileResponse(ROOT / "static" / "index.html")
 
 
+@app.get("/grundriss")
+async def grundriss():
+    return FileResponse(ROOT / "grundriss" / "index.html")
+
+
 app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
 
 

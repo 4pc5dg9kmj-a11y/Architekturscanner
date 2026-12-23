@@ -1,0 +1,1412 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Grundrissgenerator</title>
+<meta name="claude:search" content="Interaktiver Grundrissgenerator: Aus einem Raumbuch mit Raumnamen und Flächen entsteht automatisch ein Grundriss, dessen Räume man per Finger oder Maus greift und verschiebt, worauf sich der ganze Plan sofort neu ordnet. Ein Lageplan kann als Bild oder PDF geladen, kalibriert und mit Grenzabständen versehen werden; das Gebäude bleibt immer im Baufenster. Wirkt wie ein schlankes CAD- oder Space-Planning-Werkzeug mit hellem Zeichenblatt, Mehrgeschossigkeit und DXF-, SVG- und PNG-Export.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Libre+Caslon+Text:wght@400&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+  --bg:light-dark(#ffffff,#0d1416);--ink:light-dark(#14161a,#e7eceb);--mute:light-dark(#5c636b,#9aa6a6);
+  --rule:light-dark(#dfe3e6,#24302f);--panel:light-dark(#f6f7f8,#121b1c);--acc:light-dark(#0b5d63,#4fb3b9);
+  --accInk:#fff;--warn:#c0392b;--field:light-dark(#fff,#0b1112)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Inter,system-ui,sans-serif;overflow:hidden}
+button,input,select,textarea{font:inherit;color:inherit}
+#app{display:grid;grid-template-rows:auto 1fr;height:100dvh}
+header{display:flex;align-items:center;gap:12px;padding:8px 14px;border-bottom:1px solid var(--rule);flex-wrap:wrap}
+header h1{font:400 24px/1.05 "Libre Caslon Text",Georgia,serif;margin:0;letter-spacing:0}
+header .sub{color:var(--mute);font-size:13px}
+header .sp{flex:1}
+#main{display:grid;grid-template-columns:minmax(0,1fr) 390px;min-height:0}
+#stage{position:relative;min-height:0;background:#f4f2ec;overflow:hidden}
+#cv{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block;cursor:grab}
+#tools{position:absolute;left:10px;top:10px;right:10px;display:flex;gap:6px;flex-wrap:wrap;pointer-events:none}
+#tools>*{pointer-events:auto}
+.seg{display:flex;background:#fff;border:1px solid #cfd4d6;border-radius:10px;overflow:hidden;box-shadow:0 1px 3px #0001}
+.seg button{border:0;background:none;padding:0 12px;min-height:40px;color:#14161a;cursor:pointer}
+.seg button+button{border-left:1px solid #e3e6e8}
+.seg button.on{background:#0b5d63;color:#fff}
+.seg button:disabled{opacity:.35}
+#hint{position:absolute;left:50%;bottom:58px;transform:translateX(-50%);background:#14161a;color:#fff;padding:8px 14px;border-radius:10px;font-size:14px;display:none;max-width:92%;text-align:center;z-index:3}
+#hint button{margin-left:10px;background:#4fb3b9;border:0;color:#fff;border-radius:6px;padding:4px 10px;cursor:pointer}
+#status{position:absolute;left:0;right:0;bottom:0;display:flex;gap:16px;flex-wrap:wrap;padding:8px 12px;background:#ffffffe6;border-top:1px solid #dfe3e6;font-size:13px;color:#14161a}
+#status b{font-weight:600}
+#status .bad{color:var(--warn);font-weight:600}
+aside{border-left:1px solid var(--rule);background:var(--panel);display:grid;grid-template-rows:auto 1fr;min-height:0}
+#tabs{display:flex;border-bottom:1px solid var(--rule)}
+#tabs button{flex:1;border:0;background:none;padding:12px 4px;min-height:46px;cursor:pointer;color:var(--mute);border-bottom:2px solid transparent;font-weight:500}
+#tabs button.on{color:var(--ink);border-bottom-color:var(--acc)}
+#sheetToggle{display:none}
+.pane{overflow:auto;padding:14px 14px 40px;display:none}
+.pane.on{display:block}
+h2{font-size:15px;margin:18px 0 8px;font-weight:600}
+h2:first-child{margin-top:0}
+p.note{color:var(--mute);font-size:13px;margin:6px 0}
+label.f{display:flex;align-items:center;gap:8px;margin:8px 0;flex-wrap:wrap}
+label.f>span{flex:1 1 140px}
+input[type=number],input[type=text],select,textarea{background:var(--field);border:1px solid var(--rule);border-radius:8px;padding:8px 9px;font-size:16px;min-height:40px}
+input[type=number]{width:92px}
+input[type=range]{flex:1 1 140px;accent-color:var(--acc)}
+textarea{width:100%;min-height:120px;font-size:14px;resize:vertical}
+.btn{border:1px solid var(--rule);background:var(--field);border-radius:9px;padding:8px 13px;min-height:42px;cursor:pointer;font-weight:500}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:var(--accInk)}
+.btn.on{outline:2px solid var(--acc);outline-offset:-2px}
+.btn:focus-visible,.seg button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+table{width:100%;border-collapse:collapse}
+#rt td{padding:3px 2px;border-bottom:1px solid var(--rule);vertical-align:middle}
+#rt tr.sel td{background:color-mix(in srgb,var(--acc) 12%,transparent)}
+#rt input[type=text]{width:100%;min-height:36px;padding:5px 7px}
+#rt input[type=number]{width:66px;min-height:36px;padding:5px 6px}
+#rt select{min-height:36px;padding:4px;max-width:70px}
+.dot{width:16px;height:16px;border-radius:4px;border:1px solid #0003;display:inline-block}
+.x{border:0;background:none;cursor:pointer;color:var(--mute);font-size:18px;min-width:32px;min-height:36px}
+.act{font-size:12px;color:var(--mute);white-space:nowrap}
+.act.bad{color:var(--warn)}
+.sum{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--mute);margin:8px 0}
+.sum b{color:var(--ink)}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{border:1px solid var(--rule);border-radius:99px;padding:5px 11px;background:var(--field);cursor:pointer;font-size:13px;min-height:34px}
+.chip.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+.card{background:var(--field);border:1px solid var(--rule);border-radius:10px;padding:10px 12px;margin:10px 0}
+#dlg{position:fixed;inset:0;background:#0006;display:none;align-items:center;justify-content:center;z-index:9}
+#dlg .box{background:var(--bg);border-radius:12px;padding:18px;width:min(92vw,360px)}
+#dlg .box input{width:100%;margin:10px 0}
+#toast{position:fixed;left:50%;top:70px;transform:translateX(-50%);background:#14161a;color:#fff;padding:9px 16px;border-radius:10px;display:none;z-index:10;font-size:14px;max-width:90vw}
+kbd{font:12px Inter;border:1px solid var(--rule);border-radius:4px;padding:0 4px}
+@media(max-width:900px){
+  #main{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}
+  aside{border-left:0;border-top:1px solid var(--rule);height:44dvh;transition:height .2s}
+  aside.min{height:48px}
+  aside.min .pane{display:none}
+  #sheetToggle{display:block;flex:0 0 46px}
+  header{padding:6px 10px}header .sub{display:none}header h1{font-size:20px}
+  #status{font-size:12px;gap:10px;padding:6px 10px}
+  #hint{bottom:52px}
+}
+@media(prefers-reduced-motion:reduce){aside{transition:none}}
+</style>
+</head>
+<body>
+<div id="app">
+<header>
+  <h1>Grundrissgenerator</h1>
+  <span class="sub">Raumbuch eingeben, Räume greifen und verschieben – der Plan ordnet sich sofort neu.</span>
+  <span class="sp"></span>
+</header>
+<div id="main">
+  <div id="stage">
+    <canvas id="cv" aria-label="Grundriss-Zeichenfläche"></canvas>
+    <div id="tools">
+      <div class="seg" id="floorTabs"></div>
+      <div class="seg">
+        <button id="bUndo" title="Rückgängig (Strg+Z)">↶</button>
+        <button id="bRedo" title="Wiederholen (Strg+Y)">↷</button>
+      </div>
+      <div class="seg">
+        <button id="bVar" title="Nächste automatische Variante für dieses Geschoss">Variante</button>
+        <button id="bFit" title="Ansicht einpassen">Einpassen</button>
+      </div>
+      <div class="seg">
+        <button id="bPlotEdit" title="Grundstücksecken verschieben, Kanten antippen für Abstände">Grundstück</button>
+      </div>
+    </div>
+    <div id="hint"></div>
+    <div id="status"></div>
+  </div>
+  <aside id="side">
+    <div id="tabs">
+      <button data-t="raum" class="on">Raumbuch</button>
+      <button data-t="bau">Gebäude</button>
+      <button data-t="lage">Lageplan</button>
+      <button data-t="exp">Export</button>
+      <button id="sheetToggle" title="Bereich ein-/ausklappen">▾</button>
+    </div>
+    <div class="pane on" id="p-raum">
+      <div class="row">
+        <select id="preset" aria-label="Vorlage">
+          <option value="">Vorlage laden …</option>
+          <option value="efh">Einfamilienhaus (2 Geschosse)</option>
+          <option value="whg">Wohnung 3 Zimmer</option>
+          <option value="buero">Büroeinheit</option>
+          <option value="kita">Kita-Gruppe</option>
+        </select>
+        <button class="btn" id="bAddRoom">+ Raum</button>
+      </div>
+      <table id="rt"><tbody></tbody></table>
+      <div class="sum" id="sums"></div>
+      <div class="card" id="selCard" style="display:none"></div>
+      <h2>Raumbuch einfügen</h2>
+      <p class="note">Eine Zeile pro Raum, z. B. <kbd>Wohnen 32</kbd>, <kbd>2x Kind 12 OG</kbd> oder aus Excel kopiert <kbd>Name ⇥ Fläche ⇥ Geschoss</kbd>.</p>
+      <textarea id="paste" placeholder="Wohnen/Essen 38&#10;Küche 12&#10;Diele 9&#10;2x Kind 13 OG&#10;Bad 9 OG"></textarea>
+      <div class="row">
+        <button class="btn pri" id="bImport">Raumbuch ersetzen</button>
+        <button class="btn" id="bAppend">Anhängen</button>
+      </div>
+    </div>
+    <div class="pane" id="p-bau">
+      <h2>Kubatur</h2>
+      <div class="chips" id="modeChips">
+        <button class="chip" data-m="auto">Automatisch aus Raumbuch</button>
+        <button class="chip" data-m="fix">Feste Kubatur</button>
+      </div>
+      <div id="autoBox">
+        <label class="f"><span>Proportion Breite : Tiefe</span><input type="range" id="aspect" min="0.3" max="4" step="0.01"><b id="aspectV"></b></label>
+        <label class="f"><span>Zuschlag Innenwände / Konstruktion %</span><input type="number" id="factor" min="0" max="40" step="1"></label>
+      </div>
+      <div id="fixBox">
+        <label class="f"><span>Außenbreite (m)</span><input type="number" id="fixW" min="3" step="0.1"></label>
+        <label class="f"><span>Außentiefe (m)</span><input type="number" id="fixD" min="3" step="0.1"></label>
+        <p class="note">Ist das Raumbuch kleiner, entsteht Freifläche; ist es größer, werden alle Räume anteilig verkleinert.</p>
+      </div>
+      <label class="f"><span>Drehung (°)</span><input type="range" id="angle" min="-90" max="90" step="0.5"><b id="angleV"></b></label>
+      <div class="row"><button class="btn" id="bAlign">An Grundstückskante ausrichten</button><button class="btn" id="bCenter">Ins Baufenster setzen</button></div>
+      <h2>Wände</h2>
+      <label class="f"><span>Außenwand (m)</span><input type="number" id="wOut" min="0.1" max="0.8" step="0.005"></label>
+      <label class="f"><span>Innenwand (m)</span><input type="number" id="wIn" min="0.05" max="0.4" step="0.005"></label>
+      <h2>Geschosse</h2>
+      <div class="row" id="floorList"></div>
+      <div class="row"><button class="btn" id="bAddFloor">+ Geschoss</button><button class="btn" id="bDelFloor">Aktuelles entfernen</button></div>
+      <h2>Anordnung</h2>
+      <div class="row"><button class="btn pri" id="bAuto">Alle Geschosse neu anordnen</button><button class="btn" id="bVar2">Variante (aktuelles Geschoss)</button></div>
+      <p class="note">Ziehen: Raum auf die Seite eines anderen Raums ziehen – er dockt dort an. In die Mitte eines Raums ziehen tauscht beide. Außen an den Gebäuderand ziehen legt den Raum über die ganze Seite.</p>
+      <p class="note">Griffe am Gebäude: ✥ verschieben, ↔ / ↕ Breite und Tiefe, ⟳ drehen. Das Gebäude verlässt das Baufenster nie.</p>
+    </div>
+    <div class="pane" id="p-lage">
+      <h2>Lageplan</h2>
+      <div class="row">
+        <label class="btn pri" for="fileBg">Plan laden (Bild/PDF)</label>
+        <input type="file" id="fileBg" accept="image/*,application/pdf" hidden>
+        <button class="btn" id="bBgDel">Entfernen</button>
+      </div>
+      <label class="f"><span>Deckkraft</span><input type="range" id="bgOp" min="0.1" max="1" step="0.05"></label>
+      <div class="row">
+        <button class="btn" id="bCalib">Maßstab kalibrieren</button>
+        <button class="btn" id="bBgMove">Plan verschieben</button>
+      </div>
+      <p class="note">Kalibrieren: zwei Punkte einer bekannten Strecke antippen (z. B. Maßstabsleiste oder eine bemaßte Grenze) und die echte Länge eingeben.</p>
+      <h2>Grundstück & Abstände</h2>
+      <div class="row">
+        <button class="btn" id="bDrawPlot">Grenze neu zeichnen</button>
+        <button class="btn" id="bPlotEdit2">Ecken bearbeiten</button>
+        <button class="btn" id="bRect">Rechteck …</button>
+      </div>
+      <label class="f"><span>Abstand für alle Kanten (m)</span><input type="number" id="sbAll" min="0" step="0.1" value="3"><button class="btn" id="bSbAll">Übernehmen</button></label>
+      <div class="card" id="edgeCard"><p class="note">Im Modus „Grundstück“ eine Kante antippen, um ihren eigenen Abstand festzulegen.</p></div>
+      <div class="sum" id="plotSums"></div>
+    </div>
+    <div class="pane" id="p-exp">
+      <h2>Speichern</h2>
+      <div class="row">
+        <button class="btn pri" id="bPng">PNG</button>
+        <button class="btn" id="bSvg">SVG</button>
+        <button class="btn" id="bDxf">DXF (CAD)</button>
+      </div>
+      <div class="row">
+        <button class="btn" id="bJson">Projekt speichern</button>
+        <label class="btn" for="fileJson">Projekt laden</label>
+        <input type="file" id="fileJson" accept=".json,application/json" hidden>
+      </div>
+      <div class="row"><button class="btn" id="bCopyDxf">DXF kopieren</button><button class="btn" id="bReset">Neu beginnen</button></div>
+      <p class="note">DXF enthält Grundstück, Baufenster, Außen- und Innenwände sowie Raumstempel auf eigenen Layern, Koordinaten in Metern. Alle Geschosse liegen nebeneinander.</p>
+      <p class="note">Das Projekt wird in diesem Browser automatisch gemerkt.</p>
+    </div>
+  </aside>
+</div>
+</div>
+<div id="dlg"><div class="box"><div id="dlgT"></div><input id="dlgI" type="text" inputmode="decimal"><div class="row" style="justify-content:flex-end"><button class="btn" id="dlgC">Abbrechen</button><button class="btn pri" id="dlgO">OK</button></div></div></div>
+<div id="toast"></div>
+
+<script>
+{
+'use strict';
+/* ============ Grundlagen ============ */
+const $ = id => document.getElementById(id);
+const cv = $('cv'), ctx = cv.getContext('2d');
+const fmt = (n, d = 1) => (Math.round(n * 10 ** d) / 10 ** d).toFixed(d).replace('.', ',');
+const num = v => { const n = parseFloat(String(v).replace(',', '.')); return isFinite(n) ? n : 0; };
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const rad = d => d * Math.PI / 180;
+
+const CATS = {
+  wohnen: { n: 'Wohnen', c: '#f2d6aa' }, schlafen: { n: 'Schlafen', c: '#cddaf0' },
+  nass: { n: 'Bad/WC', c: '#c3e4e8' }, kochen: { n: 'Küche', c: '#f5c9b3' },
+  arbeiten: { n: 'Arbeiten', c: '#dde3c8' }, verkehr: { n: 'Flur/Treppe', c: '#e3e3e1' },
+  neben: { n: 'Neben', c: '#e9e0cc' }
+};
+function guessCat(n) {
+  n = n.toLowerCase();
+  if (/bad|wc|dusch|sanit|toilet/.test(n)) return 'nass';
+  if (/küche|kueche|koch|pantry|tee/.test(n)) return 'kochen';
+  if (/schlaf|kind|eltern|gast|zimmer|ankleide|ruhe/.test(n)) return 'schlafen';
+  if (/flur|diele|treppe|gang|eingang|windfang|foyer|verkehr|aufzug/.test(n)) return 'verkehr';
+  if (/abstell|hwr|hauswirt|technik|lager|keller|garderobe|archiv|putz|müll/.test(n)) return 'neben';
+  if (/arbeit|büro|buero|office|bespr|meeting|studio|gruppe|werk/.test(n)) return 'arbeiten';
+  return 'wohnen';
+}
+
+const PRESETS = {
+  efh: { floors: ['EG', 'OG'], rooms: [
+    ['Wohnen/Essen', 38, 0], ['Küche', 12, 0], ['Diele', 9, 0], ['WC', 3, 0], ['Hauswirtschaft', 7, 0], ['Arbeiten', 11, 0], ['Treppe', 6, 0],
+    ['Eltern', 16, 1], ['Kind 1', 13, 1], ['Kind 2', 13, 1], ['Bad', 10, 1], ['Flur', 9, 1], ['Ankleide', 6, 1], ['Treppe', 6, 1]] },
+  whg: { floors: ['EG'], rooms: [['Wohnen', 26, 0], ['Küche', 9, 0], ['Schlafen', 14, 0], ['Kind', 11, 0], ['Bad', 7, 0], ['Diele', 8, 0], ['Abstellraum', 2.5, 0]] },
+  buero: { floors: ['EG'], rooms: [['Empfang', 14, 0], ['Großraum', 60, 0], ['Büro 1', 14, 0], ['Büro 2', 14, 0], ['Besprechung', 22, 0], ['Teeküche', 9, 0], ['WC D', 5, 0], ['WC H', 5, 0], ['Flur', 18, 0], ['Technik', 5, 0], ['Archiv', 8, 0]] },
+  kita: { floors: ['EG'], rooms: [['Gruppenraum', 45, 0], ['Nebenraum', 18, 0], ['Schlafraum', 20, 0], ['Garderobe', 12, 0], ['Waschraum', 14, 0], ['Personal', 12, 0], ['Küche', 14, 0], ['Flur', 22, 0], ['Abstellraum', 6, 0]] }
+};
+
+/* ============ Zustand ============ */
+let S, nextId = 1;
+const view = { s: 12, ox: 0, oy: 0 };
+let bgImg = null;          // Image-Objekt des Lageplans
+const disp = {};           // animierte Raumrechtecke: disp[floor][id]
+let layoutCache = {};      // layoutCache[floor] = {id:rect}
+let mode = 'normal';       // normal | calib | drawPlot | moveBg
+let plotEdit = false, selRoom = null, selEdge = -1, selVertex = -1;
+let tmpPts = [];           // Punkte beim Zeichnen/Kalibrieren
+let drag = null;           // aktive Interaktion
+let variants = { floor: -1, list: [], i: 0 };
+let fitBad = false;
+const undoS = [], redoS = [];
+
+function defaultState() {
+  return {
+    floors: ['EG'], cur: 0, rooms: [], trees: {},
+    b: { cx: 0, cy: 0, angle: 0, mode: 'auto', aspect: 1.35, factor: 10, fw: 12, fd: 10, wOut: 0.365, wIn: 0.115 },
+    plot: { pts: [[-12, -15], [12, -16], [13, 15], [-12, 15]], sb: [5, 3, 3, 3] },
+    bg: null
+  };
+}
+function loadPreset(key) {
+  const p = PRESETS[key];
+  S.floors = p.floors.slice(); S.cur = 0; S.trees = {};
+  S.rooms = p.rooms.map(([n, a, f]) => mkRoom(n, a, f));
+}
+function mkRoom(name, area, floor) { return { id: 'r' + (nextId++), name, area, floor, cat: guessCat(name), adj: [] }; }
+
+/* ============ Geometrie ============ */
+const polyArea = pts => { let a = 0; for (let i = 0; i < pts.length; i++) { const p = pts[i], q = pts[(i + 1) % pts.length]; a += p[0] * q[1] - q[0] * p[1]; } return a / 2; };
+function insetPoly(pts, d) {
+  const n = pts.length; if (n < 3) return [];
+  const ccw = polyArea(pts) > 0, L = [];
+  for (let i = 0; i < n; i++) {
+    const p = pts[i], q = pts[(i + 1) % n]; let dx = q[0] - p[0], dy = q[1] - p[1]; const l = Math.hypot(dx, dy) || 1; dx /= l; dy /= l;
+    const nx = ccw ? -dy : dy, ny = ccw ? dx : -dx, o = d[i] ?? 0;
+    L.push({ x: p[0] + nx * o, y: p[1] + ny * o, dx, dy });
+  }
+  const out = [];
+  for (let j = 0; j < n; j++) {
+    const a = L[(j - 1 + n) % n], b = L[j], cr = a.dx * b.dy - a.dy * b.dx;
+    if (Math.abs(cr) < 1e-9) { out.push([b.x, b.y]); continue; }
+    const t = ((b.x - a.x) * b.dy - (b.y - a.y) * b.dx) / cr;
+    out.push([a.x + a.dx * t, a.y + a.dy * t]);
+  }
+  return out;
+}
+function inPoly(x, y, pts) {
+  let c = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const [xi, yi] = pts[i], [xj, yj] = pts[j];
+    if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c;
+  }
+  return c;
+}
+function segX(a, b, c, d) {
+  const o = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+  const d1 = o(c, d, a), d2 = o(c, d, b), d3 = o(a, b, c), d4 = o(a, b, d), e = 1e-9;
+  return ((d1 > e && d2 < -e) || (d1 < -e && d2 > e)) && ((d3 > e && d4 < -e) || (d3 < -e && d4 > e));
+}
+function rectInside(corners, poly) {
+  if (poly.length < 3) return true;
+  for (const c of corners) if (!inPoly(c[0], c[1], poly)) return false;
+  for (const v of poly) if (inPoly(v[0], v[1], corners)) {
+    // Eckpunkt des Baufensters liegt im Gebäude → nur ok, wenn er (nahezu) auf dem Rand liegt
+    let onEdge = false;
+    for (let i = 0; i < 4; i++) if (distSeg(v, corners[i], corners[(i + 1) % 4]) < 1e-4) onEdge = true;
+    if (!onEdge) return false;
+  }
+  for (let i = 0; i < 4; i++) for (let j = 0; j < poly.length; j++)
+    if (segX(corners[i], corners[(i + 1) % 4], poly[j], poly[(j + 1) % poly.length])) return false;
+  return true;
+}
+function distSeg(p, a, b) {
+  const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy || 1;
+  const t = clamp(((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2, 0, 1);
+  return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
+}
+const baufenster = () => S.plot.pts.length >= 3 ? insetPoly(S.plot.pts, S.plot.sb) : [];
+
+/* ============ Gebäude & Geschosse ============ */
+const floorRooms = f => S.rooms.filter(r => r.floor === f);
+const floorSum = f => floorRooms(f).reduce((a, r) => a + Math.max(0.5, r.area), 0);
+function dimsFor(b) {
+  const t = b.wOut;
+  let W, D, cap;
+  if (b.mode === 'fix') {
+    W = Math.max(1, b.fw - 2 * t); D = Math.max(1, b.fd - 2 * t); cap = W * D / (1 + b.factor / 100);
+  } else {
+    let mx = 10; S.floors.forEach((_, i) => mx = Math.max(mx, floorSum(i)));
+    const A = mx * (1 + b.factor / 100); W = Math.sqrt(A * b.aspect); D = A / W; cap = mx;
+  }
+  return { W, D, Wo: W + 2 * t, Do: D + 2 * t, cap };
+}
+function cornersFor(b, dm) {
+  dm = dm || dimsFor(b);
+  const a = rad(b.angle), c = Math.cos(a), s = Math.sin(a), hw = dm.Wo / 2, hd = dm.Do / 2;
+  return [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]].map(([x, y]) => [b.cx + x * c - y * s, b.cy + x * s + y * c]);
+}
+const validB = b => rectInside(cornersFor(b), baufenster());
+// lokale Innenkoordinaten (Ursprung: innere linke obere Ecke) ↔ Welt
+function l2w(x, y, dm) {
+  const b = S.b, a = rad(b.angle), c = Math.cos(a), s = Math.sin(a);
+  const lx = x - dm.W / 2, ly = y - dm.D / 2;
+  return [b.cx + lx * c - ly * s, b.cy + lx * s + ly * c];
+}
+function w2l(x, y, dm) {
+  const b = S.b, a = rad(b.angle), c = Math.cos(a), s = Math.sin(a);
+  const dx = x - b.cx, dy = y - b.cy;
+  return [dx * c + dy * s + dm.W / 2, -dx * s + dy * c + dm.D / 2];
+}
+
+/* ============ Schnittbaum (Slicing Tree) ============ */
+// Blatt: {id}; Teilung: {dir:'h'|'v', c:[...]}  h = nebeneinander, v = untereinander
+const isLeaf = n => n && n.id !== undefined;
+function norm(n) {
+  if (!n || isLeaf(n)) return n;
+  let c = [];
+  for (const ch of n.c.map(norm)) {
+    if (!ch) continue;
+    if (!isLeaf(ch) && ch.dir === n.dir) c.push(...ch.c); else c.push(ch);
+  }
+  if (!c.length) return null;
+  if (c.length === 1) return c[0];
+  return { dir: n.dir, c };
+}
+const clone = o => JSON.parse(JSON.stringify(o));
+function leaves(n, out = []) { if (!n) return out; if (isLeaf(n)) out.push(n.id); else n.c.forEach(c => leaves(c, out)); return out; }
+function removeLeaf(n, id) {
+  if (!n) return null; if (isLeaf(n)) return n.id === id ? null : n;
+  return norm({ dir: n.dir, c: n.c.map(c => removeLeaf(c, id)).filter(Boolean) });
+}
+function insertAt(n, target, id, side) {
+  const dir = side === 'l' || side === 'r' ? 'h' : 'v', first = side === 'l' || side === 't';
+  const rec = m => {
+    if (isLeaf(m)) return m.id === target ? { dir, c: first ? [{ id }, m] : [m, { id }] } : m;
+    return { dir: m.dir, c: m.c.map(rec) };
+  };
+  return norm(rec(n));
+}
+function swapLeaves(n, a, b) {
+  if (isLeaf(n)) return { id: n.id === a ? b : n.id === b ? a : n.id };
+  return { dir: n.dir, c: n.c.map(c => swapLeaves(c, a, b)) };
+}
+function layoutTree(n, r, wt, out) {
+  if (!n) return out;
+  if (isLeaf(n)) { out[n.id] = r; return out; }
+  const ws = n.c.map(c => leaves(c).reduce((a, id) => a + (wt[id] || 0.5), 0)), tot = ws.reduce((a, b) => a + b, 0) || 1;
+  let off = 0;
+  n.c.forEach((c, i) => {
+    const f = ws[i] / tot;
+    if (n.dir === 'h') { const w = r.w * f; layoutTree(c, { x: r.x + off, y: r.y, w, h: r.h }, wt, out); off += w; }
+    else { const h = r.h * f; layoutTree(c, { x: r.x, y: r.y + off, w: r.w, h }, wt, out); off += h; }
+  });
+  return out;
+}
+const FREE = 'frei';
+function weights(f, dm) {
+  const wt = {}; let sum = 0;
+  for (const r of floorRooms(f)) { wt[r.id] = Math.max(0.5, r.area); sum += wt[r.id]; }
+  const free = dm.cap - sum;
+  if (free > Math.max(1, dm.cap * 0.01)) wt[FREE] = free;
+  return wt;
+}
+function syncTree(f, dm) {
+  const wt = weights(f, dm), need = Object.keys(wt);
+  let t = S.trees[f] || null;
+  for (const id of leaves(t)) if (!wt[id]) t = removeLeaf(t, id);
+  for (const id of need) if (!leaves(t).includes(id)) t = addLeafSmart(t, id, f, dm, wt);
+  S.trees[f] = t;
+  return wt;
+}
+function addLeafSmart(t, id, f, dm, wt) {
+  if (!t) return { id };
+  const lay = layoutTree(t, { x: 0, y: 0, w: dm.W, h: dm.D }, wt, {});
+  let best = null, ba = -1;
+  for (const k in lay) { const r = lay[k], a = r.w * r.h; if (a > ba) { ba = a; best = k; } }
+  const r = lay[best];
+  return insertAt(t, best, id, r.w >= r.h ? 'r' : 'b');
+}
+function layoutFloor(f, tree) {
+  const dm = dimsFor(S.b), wt = weights(f, dm);
+  return layoutTree(tree ?? S.trees[f], { x: 0, y: 0, w: dm.W, h: dm.D }, wt, {});
+}
+
+/* ============ Automatische Anordnung ============ */
+function rng(seed) { let s = seed >>> 0 || 1; return () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296; }
+function randTree(ids, r, wt, rnd) {
+  if (ids.length === 1) return { id: ids[0] };
+  const ws = ids.map(i => wt[i]), tot = ws.reduce((a, b) => a + b, 0), target = tot * (0.3 + 0.4 * rnd());
+  let acc = 0, k = 1;
+  for (let i = 0; i < ids.length; i++) { acc += ws[i]; if (acc >= target) { k = i + 1; break; } }
+  k = clamp(k, 1, ids.length - 1);
+  const a = ids.slice(0, k), b = ids.slice(k), fa = a.reduce((s, i) => s + wt[i], 0) / tot;
+  let dir = r.w >= r.h ? 'h' : 'v';
+  if (Math.max(r.w / r.h, r.h / r.w) < 1.25 && rnd() < 0.3) dir = dir === 'h' ? 'v' : 'h';
+  const ra = dir === 'h' ? { x: r.x, y: r.y, w: r.w * fa, h: r.h } : { x: r.x, y: r.y, w: r.w, h: r.h * fa };
+  const rb = dir === 'h' ? { x: r.x + ra.w, y: r.y, w: r.w - ra.w, h: r.h } : { x: r.x, y: r.y + ra.h, w: r.w, h: r.h - ra.h };
+  return norm({ dir, c: [randTree(a, ra, wt, rnd), randTree(b, rb, wt, rnd)] });
+}
+function shared(a, b) {
+  const e = 0.05;
+  if (Math.abs(a.x + a.w - b.x) < e || Math.abs(b.x + b.w - a.x) < e) return Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+  if (Math.abs(a.y + a.h - b.y) < e || Math.abs(b.y + b.h - a.y) < e) return Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
+  return 0;
+}
+function score(lay, f) {
+  let p = 0;
+  for (const r of floorRooms(f)) {
+    const q = lay[r.id]; if (!q) continue;
+    const ratio = Math.max(q.w / q.h, q.h / q.w), mn = Math.min(q.w, q.h);
+    if (ratio > 1.7) p += (ratio - 1.7) ** 2 * 3;
+    if (r.area > 4 && mn < 2.4) p += (2.4 - mn) * 5;
+    if (mn < 1.2) p += 12;
+    for (const o of r.adj) { const oq = lay[o]; if (oq && o > r.id && shared(q, oq) < 0.9) p += 5; }
+  }
+  if (lay[FREE]) { const q = lay[FREE]; if (Math.min(q.w, q.h) < 1.5) p += 3; }
+  return p;
+}
+function makeVariants(f) {
+  const dm = dimsFor(S.b), wt = weights(f, dm), ids = Object.keys(wt), R = { x: 0, y: 0, w: dm.W, h: dm.D };
+  const rnd = rng(Date.now() ^ (f * 7919)), seen = new Set(), list = [];
+  for (let it = 0; it < 600; it++) {
+    const order = ids.slice();
+    for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+    // Nachbarschaftswünsche: Partner direkt hinter den Raum ziehen
+    for (let i = 0; i < order.length; i++) {
+      const r = S.rooms.find(x => x.id === order[i]); if (!r || !r.adj.length || rnd() < 0.3) continue;
+      for (const o of r.adj) { const k = order.indexOf(o); if (k > i + 1) { order.splice(k, 1); order.splice(i + 1, 0, o); } }
+    }
+    const t = randTree(order, R, wt, rnd), key = JSON.stringify(t);
+    if (seen.has(key)) continue; seen.add(key);
+    list.push({ t, s: score(layoutTree(t, R, wt, {}), f) });
+  }
+  list.sort((a, b) => a.s - b.s);
+  return list.slice(0, 12).map(x => x.t);
+}
+function nextVariant(f) {
+  if (variants.floor !== f || !variants.list.length || variants.i >= variants.list.length) {
+    variants = { floor: f, list: makeVariants(f), i: 0 };
+  }
+  pushUndo();
+  S.trees[f] = variants.list[variants.i++];
+  commit();
+}
+function autoAll() { pushUndo(); S.floors.forEach((_, f) => { S.trees[f] = makeVariants(f)[0]; }); variants.floor = -1; commit(); }
+
+/* ============ Einpassen ins Baufenster ============ */
+function ensureFit() {
+  const bf = baufenster();
+  fitBad = false;
+  if (bf.length < 3 || validB(S.b)) return;
+  const xs = bf.map(p => p[0]), ys = bf.map(p => p[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const st = Math.max(0.25, Math.max(x1 - x0, y1 - y0) / 70);
+  const aspects = S.b.mode === 'auto' ? [S.b.aspect, ...[0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.15, 1.3, 1.5, 1.7, 2, 2.4, 2.8, 3.3, 4].sort((a, b) => Math.abs(Math.log(a / S.b.aspect)) - Math.abs(Math.log(b / S.b.aspect)))] : [S.b.aspect];
+  for (const asp of aspects) {
+    let best = null, bd = Infinity;
+    for (let x = x0; x <= x1; x += st) for (let y = y0; y <= y1; y += st) {
+      const d = (x - S.b.cx) ** 2 + (y - S.b.cy) ** 2; if (d >= bd) continue;
+      const b = { ...S.b, cx: x, cy: y, aspect: asp };
+      if (validB(b)) { best = b; bd = d; }
+    }
+    if (best) { S.b = best; return; }
+  }
+  fitBad = true;
+}
+
+/* ============ Ablauf: berechnen, speichern, rückgängig ============ */
+function snap() { return JSON.stringify({ floors: S.floors, cur: S.cur, rooms: S.rooms, trees: S.trees, b: S.b, plot: S.plot, nextId }); }
+function restore(js) { const o = JSON.parse(js); Object.assign(S, o); nextId = o.nextId || nextId; }
+function pushUndo() { undoS.push(snap()); if (undoS.length > 80) undoS.shift(); redoS.length = 0; }
+function undo() { if (!undoS.length) return; redoS.push(snap()); restore(undoS.pop()); commit(true); }
+function redo() { if (!redoS.length) return; undoS.push(snap()); restore(redoS.pop()); commit(true); }
+
+function recompute() {
+  const dm = dimsFor(S.b);
+  S.floors.forEach((_, f) => syncTree(f, dm));
+  for (const k in S.trees) if (+k >= S.floors.length) delete S.trees[k];
+  layoutCache = {};
+  S.floors.forEach((_, f) => layoutCache[f] = layoutFloor(f));
+}
+function commit(noFit) {
+  recompute();
+  if (!noFit) { ensureFit(); recompute(); } else { fitBad = baufenster().length >= 3 && !validB(S.b); }
+  save(); renderPanel(); kick();
+}
+let saveT = 0;
+function save() {
+  clearTimeout(saveT);
+  saveT = setTimeout(() => {
+    try { localStorage.setItem('grundriss.v1', JSON.stringify({ ...JSON.parse(snap()), bg: S.bg })); }
+    catch (e) { try { localStorage.setItem('grundriss.v1', snap()); } catch (e2) { } }
+  }, 300);
+}
+
+/* ============ Zeichnen ============ */
+let W = 0, H = 0, dpr = 1, animating = false;
+function resize() {
+  const r = cv.getBoundingClientRect(); dpr = window.devicePixelRatio || 1;
+  W = r.width; H = r.height; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); kick();
+}
+const ws = (x, y) => [x * view.s + view.ox, y * view.s + view.oy];
+const sw = (x, y) => [(x - view.ox) / view.s, (y - view.oy) / view.s];
+function kick() { if (!animating) { animating = true; requestAnimationFrame(frame); } }
+function frame() {
+  animating = false;
+  const f = S.cur, target = drag?.preview ?? layoutCache[f] ?? {};
+  const d = disp[f] || (disp[f] = {});
+  let moving = false;
+  const k = matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 0.3;
+  for (const id in target) {
+    const t = target[id], c = d[id];
+    if (!c) { d[id] = { ...t }; continue; }
+    for (const p of ['x', 'y', 'w', 'h']) { const dv = t[p] - c[p]; if (Math.abs(dv) > 0.002) { c[p] += dv * k; moving = true; } else c[p] = t[p]; }
+  }
+  for (const id in d) if (!target[id]) delete d[id];
+  draw(ctx, W, H, dpr, d, true);
+  if (moving) kick();
+}
+function hatch(c) {
+  const p = document.createElement('canvas'); p.width = p.height = 10; const g = p.getContext('2d');
+  g.strokeStyle = '#b9bcbd'; g.lineWidth = 1; g.beginPath(); g.moveTo(0, 10); g.lineTo(10, 0); g.stroke();
+  return c.createPattern(p, 'repeat');
+}
+function draw(c, w, h, scale, rects, ui) {
+  c.setTransform(scale, 0, 0, scale, 0, 0);
+  c.fillStyle = '#f4f2ec'; c.fillRect(0, 0, w, h);
+  const dm = dimsFor(S.b), bf = baufenster();
+  // Lageplan
+  if (bgImg && S.bg) {
+    c.save(); c.globalAlpha = S.bg.op ?? 0.6;
+    const [x, y] = ws(S.bg.x, S.bg.y);
+    c.drawImage(bgImg, x, y, bgImg.width * S.bg.scale * view.s, bgImg.height * S.bg.scale * view.s);
+    c.restore();
+  }
+  // Grundstück
+  if (S.plot.pts.length >= 3) {
+    c.beginPath(); S.plot.pts.forEach((p, i) => { const [x, y] = ws(p[0], p[1]); i ? c.lineTo(x, y) : c.moveTo(x, y); }); c.closePath();
+    c.fillStyle = '#ffffff99'; c.fill();
+    c.setLineDash([14, 4, 2, 4]); c.strokeStyle = '#3a3f44'; c.lineWidth = 1.4; c.stroke(); c.setLineDash([]);
+    // Baufenster
+    c.beginPath(); bf.forEach((p, i) => { const [x, y] = ws(p[0], p[1]); i ? c.lineTo(x, y) : c.moveTo(x, y); }); c.closePath();
+    c.fillStyle = 'rgba(11,93,99,.07)'; c.fill(); c.setLineDash([7, 5]); c.strokeStyle = fitBad ? '#c0392b' : '#0b5d63'; c.lineWidth = 1.5; c.stroke(); c.setLineDash([]);
+    if (ui) drawEdgeLabels(c);
+  }
+  // Gebäude
+  c.save();
+  const [cx, cy] = ws(S.b.cx, S.b.cy);
+  c.translate(cx, cy); c.rotate(rad(S.b.angle)); c.scale(view.s, view.s); c.translate(-dm.W / 2, -dm.D / 2);
+  const pat = hatch(c), t = S.b.wOut;
+  for (const id in rects) {
+    const r = rects[id], room = S.rooms.find(x => x.id === id);
+    c.fillStyle = id === FREE ? pat : (CATS[room?.cat]?.c || '#eee');
+    if (drag?.room === id && drag.active) c.fillStyle = 'rgba(11,93,99,.18)';
+    c.fillRect(r.x, r.y, r.w, r.h);
+  }
+  // Innenwände
+  c.strokeStyle = '#2b2f33'; c.lineWidth = S.b.wIn;
+  for (const id in rects) { const r = rects[id]; c.strokeRect(r.x, r.y, r.w, r.h); }
+  // Außenwand
+  c.beginPath(); c.rect(-t, -t, dm.W + 2 * t, dm.D + 2 * t); c.rect(0, 0, dm.W, dm.D);
+  c.fillStyle = fitBad ? '#c0392b' : '#24282c'; c.fill('evenodd');
+  // Auswahl & Andockziel
+  if (selRoom && rects[selRoom] && !drag?.active) { const r = rects[selRoom]; c.strokeStyle = '#0b5d63'; c.lineWidth = 4 / view.s; c.strokeRect(r.x + 0.1, r.y + 0.1, r.w - 0.2, r.h - 0.2); }
+  if (drag?.active && drag.room && rects[drag.room]) {
+    const r = rects[drag.room]; c.setLineDash([8 / view.s, 5 / view.s]); c.strokeStyle = '#0b5d63'; c.lineWidth = 3 / view.s; c.strokeRect(r.x + 0.12, r.y + 0.12, r.w - 0.24, r.h - 0.24); c.setLineDash([]);
+  }
+  // unerfüllte Nachbarschaften
+  c.setLineDash([5 / view.s, 4 / view.s]); c.strokeStyle = '#c0392b'; c.lineWidth = 1.5 / view.s;
+  for (const r of floorRooms(S.cur)) for (const o of r.adj) {
+    if (o < r.id) continue; const a = rects[r.id], b = rects[o]; if (!a || !b || shared(a, b) >= 0.9) continue;
+    c.beginPath(); c.moveTo(a.x + a.w / 2, a.y + a.h / 2); c.lineTo(b.x + b.w / 2, b.y + b.h / 2); c.stroke();
+  }
+  c.setLineDash([]);
+  c.restore();
+  drawLabels(c, rects, dm);
+  drawDims(c, dm);
+  if (ui) { drawHandles(c, dm); drawGhost(c, dm); drawTmp(c); }
+  drawScale(c, w, h);
+}
+function drawEdgeLabels(c) {
+  const p = S.plot.pts, n = p.length, ccw = polyArea(p) > 0;
+  c.font = '600 12px Inter,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  for (let i = 0; i < n; i++) {
+    const a = p[i], b = p[(i + 1) % n], [x1, y1] = ws(a[0], a[1]), [x2, y2] = ws(b[0], b[1]);
+    let dx = b[0] - a[0], dy = b[1] - a[1]; const l = Math.hypot(dx, dy) || 1; dx /= l; dy /= l;
+    const nx = ccw ? -dy : dy, ny = ccw ? dx : -dx, mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+    if (plotEdit) {
+      c.strokeStyle = i === selEdge ? '#0b5d63' : '#0b5d6355'; c.lineWidth = i === selEdge ? 6 : 3;
+      c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.stroke();
+    }
+    const txt = 'A ' + fmt(S.plot.sb[i] ?? 0) + ' m', tw = c.measureText(txt).width + 10;
+    const o1 = 14 + Math.abs(nx) * tw / 2 + Math.abs(ny) * 4, tx = mx + nx * o1, ty = my + ny * o1;
+    c.fillStyle = i === selEdge ? '#0b5d63' : '#ffffffdd'; c.fillRect(tx - tw / 2, ty - 10, tw, 20);
+    c.fillStyle = i === selEdge ? '#fff' : '#0b5d63'; c.fillText(txt, tx, ty);
+    const lt = fmt(l, 2) + ' m'; c.font = '11px Inter,sans-serif';
+    const o2 = 10 + Math.abs(nx) * (c.measureText(lt).width / 2 + 2) + Math.abs(ny) * 3;
+    c.fillStyle = '#5c636b'; c.fillText(lt, mx - nx * o2, my - ny * o2); c.font = '600 12px Inter,sans-serif';
+  }
+  if (plotEdit) for (let i = 0; i < n; i++) {
+    const [x, y] = ws(p[i][0], p[i][1]);
+    c.beginPath(); c.arc(x, y, i === selVertex ? 10 : 8, 0, 7); c.fillStyle = i === selVertex ? '#0b5d63' : '#fff'; c.fill(); c.strokeStyle = '#0b5d63'; c.lineWidth = 2; c.stroke();
+  }
+}
+function netArea(r, dm) {
+  const e = 0.01, h = S.b.wIn / 2;
+  const dw = (r.x > e ? h : 0) + (r.x + r.w < dm.W - e ? h : 0), dd = (r.y > e ? h : 0) + (r.y + r.h < dm.D - e ? h : 0);
+  return { w: r.w - dw, d: r.h - dd, a: (r.w - dw) * (r.h - dd) };
+}
+function drawLabels(c, rects, dm) {
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  for (const id in rects) {
+    if (drag?.active && drag.room === id) continue;
+    const r = rects[id], room = S.rooms.find(x => x.id === id);
+    const [x, y] = ws(...l2w(r.x + r.w / 2, r.y + r.h / 2, dm));
+    const ang = rad(S.b.angle), cs = Math.abs(Math.cos(ang)), sn = Math.abs(Math.sin(ang));
+    const sw_ = (r.w * cs + r.h * sn) * view.s, sh = (r.w * sn + r.h * cs) * view.s;
+    const avail = Math.min(r.w, r.h) * view.s;
+    if (avail < 26) continue;
+    const na = netArea(r, dm);
+    const name = id === FREE ? 'frei' : room?.name || '';
+    const fs = clamp(avail / 7, 10, 15);
+    c.fillStyle = '#14161a'; c.font = `600 ${fs}px Inter,sans-serif`;
+    let nm = name; while (nm.length > 2 && c.measureText(nm).width > r.w * view.s - 8) nm = nm.slice(0, -2) + '…';
+    const lines = avail > 58 ? 3 : avail > 40 ? 2 : 1, lh = fs * 1.25, y0 = y - (lines - 1) * lh / 2;
+    c.fillText(nm, x, y0);
+    if (lines > 1) {
+      const bad = room && na.a < room.area * 0.92;
+      c.font = `${fs - 1}px Inter,sans-serif`; c.fillStyle = bad ? '#c0392b' : '#3a3f44';
+      c.fillText(fmt(na.a) + ' m²' + (room ? ' / ' + fmt(room.area) : ''), x, y0 + lh);
+    }
+    if (lines > 2) { c.fillStyle = '#6b7178'; c.font = `${fs - 2}px Inter,sans-serif`; c.fillText(fmt(na.w, 2) + ' × ' + fmt(na.d, 2), x, y0 + 2 * lh); }
+    void sw_; void sh;
+  }
+}
+function dimLine(c, a, b, off, txt) {
+  // a,b Weltpunkte; off in px senkrecht
+  const [x1, y1] = ws(...a), [x2, y2] = ws(...b); let dx = x2 - x1, dy = y2 - y1; const l = Math.hypot(dx, dy) || 1; dx /= l; dy /= l;
+  const nx = -dy * off, ny = dx * off;
+  c.strokeStyle = '#3a3f44'; c.lineWidth = 1; c.beginPath();
+  c.moveTo(x1 + nx * 0.2, y1 + ny * 0.2); c.lineTo(x1 + nx * 1.15, y1 + ny * 1.15);
+  c.moveTo(x2 + nx * 0.2, y2 + ny * 0.2); c.lineTo(x2 + nx * 1.15, y2 + ny * 1.15);
+  c.moveTo(x1 + nx, y1 + ny); c.lineTo(x2 + nx, y2 + ny); c.stroke();
+  for (const [x, y] of [[x1 + nx, y1 + ny], [x2 + nx, y2 + ny]]) { c.beginPath(); c.moveTo(x - 4 * (dx - dy), y - 4 * (dy + dx)); c.lineTo(x + 4 * (dx - dy), y + 4 * (dy + dx)); c.stroke(); }
+  c.save(); c.translate((x1 + x2) / 2 + nx * 1.6, (y1 + y2) / 2 + ny * 1.6);
+  let an = Math.atan2(dy, dx); if (an > Math.PI / 2 || an < -Math.PI / 2) an += Math.PI; c.rotate(an);
+  c.fillStyle = '#14161a'; c.font = '600 12px Inter,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, 0, 0); c.restore();
+}
+function drawDims(c, dm) {
+  const k = cornersFor(S.b, dm);
+  dimLine(c, k[0], k[1], -22, fmt(dm.Wo, 2) + ' m');
+  dimLine(c, k[3], k[0], -22, fmt(dm.Do, 2) + ' m');
+}
+function handlePos(dm) {
+  const off = 30 / view.s, hw = dm.Wo / 2, hd = dm.Do / 2;
+  const loc = { move: [-hw - off * 0.7, -hd - off * 0.7], rw: [hw + off, 0], rd: [0, hd + off], rot: [hw + off * 0.7, -hd - off * 0.7] };
+  const a = rad(S.b.angle), cs = Math.cos(a), sn = Math.sin(a), o = {};
+  for (const k in loc) { const [x, y] = loc[k]; o[k] = ws(S.b.cx + x * cs - y * sn, S.b.cy + x * sn + y * cs); }
+  return o;
+}
+function drawHandles(c, dm) {
+  if (mode !== 'normal' || plotEdit) return;
+  const hp = handlePos(dm), g = { move: '✥', rw: '↔', rd: '↕', rot: '⟳' };
+  for (const k in hp) {
+    const [x, y] = hp[k];
+    c.beginPath(); c.arc(x, y, 16, 0, 7); c.fillStyle = drag?.type === k ? '#0b5d63' : '#fff'; c.fill();
+    c.strokeStyle = '#0b5d63'; c.lineWidth = 2; c.stroke();
+    c.fillStyle = drag?.type === k ? '#fff' : '#0b5d63'; c.font = '600 17px Inter,system-ui,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.save(); c.translate(x, y); if (k === 'rw' || k === 'rd') c.rotate(rad(S.b.angle)); c.fillText(g[k], 0, 1); c.restore();
+  }
+}
+function drawGhost(c, dm) {
+  if (!drag?.active || !drag.room) return;
+  const r = drag.orig, room = S.rooms.find(x => x.id === drag.room);
+  c.save(); c.translate(drag.sx, drag.sy); c.rotate(rad(S.b.angle));
+  const w = r.w * view.s, h = r.h * view.s; c.globalAlpha = 0.82;
+  c.fillStyle = drag.room === FREE ? '#fff' : (CATS[room?.cat]?.c || '#eee'); c.shadowColor = '#0005'; c.shadowBlur = 16;
+  c.fillRect(-w / 2, -h / 2, w, h); c.shadowBlur = 0; c.globalAlpha = 1;
+  c.strokeStyle = '#0b5d63'; c.lineWidth = 2.5; c.strokeRect(-w / 2, -h / 2, w, h); c.restore();
+  c.fillStyle = '#14161a'; c.font = '600 14px Inter,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText(drag.room === FREE ? 'frei' : room?.name || '', drag.sx, drag.sy);
+  void dm;
+}
+function drawTmp(c) {
+  if (!tmpPts.length) return;
+  c.strokeStyle = '#c0392b'; c.fillStyle = '#c0392b'; c.lineWidth = 2; c.beginPath();
+  tmpPts.forEach((p, i) => { const [x, y] = ws(p[0], p[1]); i ? c.lineTo(x, y) : c.moveTo(x, y); }); c.stroke();
+  tmpPts.forEach(p => { const [x, y] = ws(p[0], p[1]); c.beginPath(); c.arc(x, y, 6, 0, 7); c.fill(); });
+}
+function drawScale(c, w, h) {
+  const target = 120 / view.s, steps = [1, 2, 5, 10, 20, 50, 100]; let m = steps.find(s => s >= target) || 100; if (m > target * 1.6 && m > 1) m = steps[steps.indexOf(m) - 1] || 1;
+  const px = m * view.s, x = 14, y = h - (w < 700 ? 74 : 52);
+  c.fillStyle = '#14161a'; c.fillRect(x, y, px, 4); c.fillStyle = '#fff'; c.fillRect(x + px / 2, y + 1, px / 2 - 1, 2);
+  c.fillStyle = '#14161a'; c.font = '12px Inter,sans-serif'; c.textAlign = 'left'; c.textBaseline = 'bottom'; c.fillText(m + ' m', x, y - 3);
+  // Nordpfeil
+  const nx = w - 28, ny = h - (w < 700 ? 92 : 70); c.beginPath(); c.moveTo(nx, ny - 16); c.lineTo(nx + 8, ny + 10); c.lineTo(nx, ny + 5); c.lineTo(nx - 8, ny + 10); c.closePath(); c.fill();
+  c.textAlign = 'center'; c.fillText('N', nx, ny - 18);
+}
+
+/* ============ Ansicht ============ */
+function fitView() {
+  const pts = [...S.plot.pts, ...cornersFor(S.b)];
+  const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const top = 64, bot = 50;
+  view.s = Math.min((W - 60) / (x1 - x0 || 1), (H - top - bot - 40) / (y1 - y0 || 1));
+  view.ox = W / 2 - (x0 + x1) / 2 * view.s; view.oy = top + (H - top - bot) / 2 - (y0 + y1) / 2 * view.s;
+  kick();
+}
+
+/* ============ Zeiger: Maus & Touch ============ */
+const ptrs = new Map();
+function evPos(e) { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
+function hitRoom(sx, sy) {
+  const dm = dimsFor(S.b), [wx, wy] = sw(sx, sy), [lx, ly] = w2l(wx, wy, dm), lay = layoutCache[S.cur] || {};
+  if (lx < 0 || ly < 0 || lx > dm.W || ly > dm.D) return null;
+  for (const id in lay) { const r = lay[id]; if (lx >= r.x && lx <= r.x + r.w && ly >= r.y && ly <= r.y + r.h) return id; }
+  return null;
+}
+function hitHandle(sx, sy) {
+  if (mode !== 'normal' || plotEdit) return null;
+  const hp = handlePos(dimsFor(S.b));
+  for (const k in hp) if (Math.hypot(hp[k][0] - sx, hp[k][1] - sy) < 24) return k;
+  return null;
+}
+cv.addEventListener('pointerdown', e => {
+  cv.setPointerCapture(e.pointerId);
+  const p = evPos(e); ptrs.set(e.pointerId, p);
+  if (ptrs.size === 2) { // Pinch beginnt: laufende Aktion abbrechen
+    if (drag?.active && drag.room) { drag.preview = null; }
+    const [a, b] = [...ptrs.values()];
+    drag = { type: 'pinch', d0: Math.hypot(a[0] - b[0], a[1] - b[1]), s0: view.s, m0: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], w0: sw((a[0] + b[0]) / 2, (a[1] + b[1]) / 2) };
+    kick(); return;
+  }
+  if (ptrs.size > 2) return;
+  const [sx, sy] = p, [wx, wy] = sw(sx, sy);
+  if (mode === 'calib' || mode === 'drawPlot') { drag = { type: 'tap', sx, sy, x0: sx, y0: sy, w: [wx, wy] }; return; }
+  if (mode === 'moveBg' && S.bg) { drag = { type: 'bg', x0: sx, y0: sy, bx: S.bg.x, by: S.bg.y }; return; }
+  if (plotEdit) {
+    const pts = S.plot.pts;
+    for (let i = 0; i < pts.length; i++) { const [x, y] = ws(pts[i][0], pts[i][1]); if (Math.hypot(x - sx, y - sy) < 20) { pushUndo(); selVertex = i; selEdge = -1; drag = { type: 'vertex', i, moved: false }; renderEdgeCard(); kick(); return; } }
+    for (let i = 0; i < pts.length; i++) { const a = ws(...pts[i]), b = ws(...pts[(i + 1) % pts.length]); if (distSeg([sx, sy], a, b) < 14) { selEdge = i; selVertex = -1; renderEdgeCard(); kick(); drag = { type: 'pan', x0: sx, y0: sy, ox: view.ox, oy: view.oy, tapEdge: true }; return; } }
+  }
+  const hk = hitHandle(sx, sy);
+  if (hk) {
+    pushUndo();
+    const dm = dimsFor(S.b);
+    drag = { type: hk, x0: sx, y0: sy, b0: { ...S.b }, dm0: dm, w0: [wx, wy], a0: Math.atan2(wy - S.b.cy, wx - S.b.cx) };
+    kick(); return;
+  }
+  const rid = hitRoom(sx, sy);
+  if (rid) {
+    const lay = layoutCache[S.cur];
+    drag = { type: 'room', room: rid, x0: sx, y0: sy, sx, sy, active: false, orig: { ...lay[rid] }, tree0: clone(S.trees[S.cur]), preview: null };
+    return;
+  }
+  drag = { type: 'pan', x0: sx, y0: sy, ox: view.ox, oy: view.oy, tap: true };
+});
+cv.addEventListener('pointermove', e => {
+  if (!ptrs.has(e.pointerId)) { hover(e); return; }
+  const p = evPos(e); ptrs.set(e.pointerId, p);
+  if (!drag) return;
+  const [sx, sy] = p, [wx, wy] = sw(sx, sy);
+  switch (drag.type) {
+    case 'pinch': {
+      if (ptrs.size < 2) return; const [a, b] = [...ptrs.values()];
+      const d = Math.hypot(a[0] - b[0], a[1] - b[1]), m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+      view.s = clamp(drag.s0 * d / drag.d0, 1, 400); view.ox = m[0] - drag.w0[0] * view.s; view.oy = m[1] - drag.w0[1] * view.s; kick(); return;
+    }
+    case 'pan':
+      if (Math.hypot(sx - drag.x0, sy - drag.y0) > 5) { drag.tap = false; drag.tapEdge = false; }
+      view.ox = drag.ox + sx - drag.x0; view.oy = drag.oy + sy - drag.y0; kick(); return;
+    case 'bg': S.bg.x = drag.bx + (sx - drag.x0) / view.s; S.bg.y = drag.by + (sy - drag.y0) / view.s; kick(); return;
+    case 'vertex': S.plot.pts[drag.i] = [wx, wy]; drag.moved = true; ensureFitLive(); kick(); return;
+    case 'tap': return;
+    case 'room': {
+      if (!drag.active && Math.hypot(sx - drag.x0, sy - drag.y0) < 6) return;
+      drag.active = true; drag.sx = sx; drag.sy = sy; cv.style.cursor = 'grabbing';
+      drag.preview = previewDrop(sx, sy); kick(); return;
+    }
+    case 'move': moveBuilding(drag.b0.cx + wx - drag.w0[0], drag.b0.cy + wy - drag.w0[1]); return;
+    case 'rw': case 'rd': resizeBuilding(wx, wy); return;
+    case 'rot': rotateBuilding(wx, wy); return;
+  }
+});
+function endPtr(e) {
+  if (!ptrs.has(e.pointerId)) return;
+  ptrs.delete(e.pointerId);
+  if (drag?.type === 'pinch') { if (ptrs.size === 0) drag = null; else drag = { type: 'none' }; return; }
+  if (!drag) return;
+  const d = drag; drag = null; cv.style.cursor = '';
+  if (d.type === 'room') {
+    if (d.active) {
+      const t = dropTree(d.sx, d.sy, d);
+      if (t && JSON.stringify(t) !== JSON.stringify(d.tree0)) { pushUndo(); S.trees[S.cur] = t; variants.floor = -1; commit(true); }
+      else kick();
+    } else { selRoom = d.room === FREE ? null : d.room; renderPanel(); showTab('raum', true); kick(); }
+  } else if (d.type === 'tap') handleTap(d.w);
+  else if (d.type === 'pan' && d.tap && !d.tapEdge) { selRoom = null; selEdge = -1; selVertex = -1; renderPanel(); kick(); }
+  else if (d.type === 'vertex') { if (!d.moved) undoS.pop(); commit(); }
+  else if (['move', 'rw', 'rd', 'rot'].includes(d.type)) commit(true);
+  else if (d.type === 'bg') save();
+}
+cv.addEventListener('pointerup', endPtr);
+cv.addEventListener('pointercancel', e => { if (drag?.type === 'room') { drag = null; kick(); } endPtr(e); });
+cv.addEventListener('wheel', e => {
+  e.preventDefault(); const [sx, sy] = evPos(e), [wx, wy] = sw(sx, sy);
+  view.s = clamp(view.s * Math.exp(-e.deltaY * 0.0015), 1, 400); view.ox = sx - wx * view.s; view.oy = sy - wy * view.s; kick();
+}, { passive: false });
+function hover(e) {
+  if (mode !== 'normal') { cv.style.cursor = 'crosshair'; return; }
+  const [sx, sy] = evPos(e);
+  cv.style.cursor = hitHandle(sx, sy) ? 'pointer' : hitRoom(sx, sy) ? 'grab' : 'default';
+}
+
+/* ---- Raum ziehen: Andockziel bestimmen ---- */
+function dropTarget(sx, sy, d) {
+  const dm = dimsFor(S.b), [wx, wy] = sw(sx, sy), [lx, ly] = w2l(wx, wy, dm), lay = d.layout0 || (d.layout0 = layoutTree(d.tree0, { x: 0, y: 0, w: dm.W, h: dm.D }, weights(S.cur, dm), {}));
+  const m = 2.5 + 20 / view.s;
+  if (lx < 0 || ly < 0 || lx > dm.W || ly > dm.D) {
+    if (lx < -m || ly < -m || lx > dm.W + m || ly > dm.D + m) return null;
+    const dl = -lx, dr = lx - dm.W, dt = -ly, db = ly - dm.D, mx = Math.max(dl, dr, dt, db);
+    return { root: true, side: mx === dl ? 'l' : mx === dr ? 'r' : mx === dt ? 't' : 'b' };
+  }
+  for (const id in lay) {
+    const r = lay[id]; if (lx < r.x || ly < r.y || lx > r.x + r.w || ly > r.y + r.h) continue;
+    if (id === d.room) return null;
+    const u = (lx - r.x) / r.w, v = (ly - r.y) / r.h;
+    if (u > 0.3 && u < 0.7 && v > 0.3 && v < 0.7) return { id, swap: true };
+    const ds = { l: u * r.w, r: (1 - u) * r.w, t: v * r.h, b: (1 - v) * r.h }; // Abstand in Metern zur jeweiligen Kante
+    const side = Object.keys(ds).reduce((a, b) => ds[a] <= ds[b] ? a : b);
+    return { id, side };
+  }
+  return null;
+}
+function dropTree(sx, sy, d) {
+  const tg = dropTarget(sx, sy, d); if (!tg) return null;
+  let t = clone(d.tree0);
+  if (tg.swap) return swapLeaves(t, d.room, tg.id);
+  t = removeLeaf(t, d.room);
+  if (tg.root) { const first = tg.side === 'l' || tg.side === 't'; return norm({ dir: tg.side === 'l' || tg.side === 'r' ? 'h' : 'v', c: first ? [{ id: d.room }, t] : [t, { id: d.room }] }); }
+  return insertAt(t, tg.id, d.room, tg.side);
+}
+function previewDrop(sx, sy) {
+  const t = dropTree(sx, sy, drag);
+  return t ? layoutFloor(S.cur, t) : null;
+}
+
+/* ---- Gebäude verschieben / skalieren / drehen (immer im Baufenster) ---- */
+function moveBuilding(x, y) {
+  const b = S.b, cand = { ...b, cx: x, cy: y };
+  if (validB(cand)) { S.b = cand; kick(); return; }
+  const cx1 = { ...b, cx: x }, cy1 = { ...b, cy: y };
+  let best = null;
+  if (validB(cx1)) best = cx1; else if (validB(cy1)) best = cy1;
+  if (!best) { // binäre Suche entlang der Bewegung
+    let lo = 0, hi = 1;
+    for (let i = 0; i < 12; i++) { const m = (lo + hi) / 2; validB({ ...b, cx: b.cx + (x - b.cx) * m, cy: b.cy + (y - b.cy) * m }) ? lo = m : hi = m; }
+    best = { ...b, cx: b.cx + (x - b.cx) * lo, cy: b.cy + (y - b.cy) * lo };
+  }
+  S.b = best; kick();
+}
+function bForSize(b0, dm0, newWo, newDo, which) {
+  const b = { ...b0 }, t = b0.wOut, a = rad(b0.angle), cs = Math.cos(a), sn = Math.sin(a);
+  if (which === 'rw') {
+    if (b.mode === 'fix') b.fw = newWo; else { const A = dm0.W * dm0.D, Wi = Math.max(1.5, newWo - 2 * t); b.aspect = clamp(Wi * Wi / A, 0.15, 8); }
+    const nd = dimsFor(b), sh = (nd.Wo - dm0.Wo) / 2; b.cx = b0.cx + sh * cs; b.cy = b0.cy + sh * sn;
+  } else {
+    if (b.mode === 'fix') b.fd = newDo; else { const A = dm0.W * dm0.D, Di = Math.max(1.5, newDo - 2 * t); b.aspect = clamp(A / (Di * Di), 0.15, 8); }
+    const nd = dimsFor(b), sh = (nd.Do - dm0.Do) / 2; b.cx = b0.cx - sh * sn; b.cy = b0.cy + sh * cs;
+  }
+  return b;
+}
+function resizeBuilding(wx, wy) {
+  const d = drag, b0 = d.b0, dm0 = d.dm0, a = rad(b0.angle), cs = Math.cos(a), sn = Math.sin(a);
+  const dx = wx - b0.cx, dy = wy - b0.cy, lx = dx * cs + dy * sn, ly = -dx * sn + dy * cs, off = 30 / view.s;
+  const want = d.type === 'rw' ? Math.max(3, lx - off + dm0.Wo / 2) : Math.max(3, ly - off + dm0.Do / 2);
+  const cur = d.type === 'rw' ? dm0.Wo : dm0.Do;
+  const mk = v => bForSize(b0, dm0, v, v, d.type);
+  let cand = mk(want);
+  if (!validB(cand)) {
+    let lo = 0, hi = 1;
+    for (let i = 0; i < 14; i++) { const m = (lo + hi) / 2; validB(mk(cur + (want - cur) * m)) ? lo = m : hi = m; }
+    cand = mk(cur + (want - cur) * lo);
+  }
+  S.b = cand; recompute(); syncBauInputs(); kick();
+}
+function rotateBuilding(wx, wy) {
+  const d = drag; let ang = d.b0.angle + (Math.atan2(wy - S.b.cy, wx - S.b.cx) - d.a0) * 180 / Math.PI;
+  ang = ((ang + 90) % 180 + 180) % 180 - 90;
+  const snaps = [0, 90, -90, ...edgeAngles()];
+  for (const s of snaps) if (Math.abs(ang - s) < 3) { ang = s; break; }
+  const cand = { ...S.b, angle: ang };
+  if (validB(cand)) { S.b = cand; syncBauInputs(); kick(); }
+}
+function edgeAngles() {
+  const p = S.plot.pts, out = [];
+  for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length]; let g = Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI; g = ((g + 45) % 90 + 90) % 90 - 45; out.push(g); }
+  return out;
+}
+let liveT = 0;
+function ensureFitLive() { const n = performance.now(); if (n - liveT > 120) { liveT = n; if (!validB(S.b)) ensureFit(); else fitBad = false; recompute(); } }
+
+/* ---- Antippen im Kalibrier- / Zeichenmodus ---- */
+async function handleTap(w) {
+  if (mode === 'calib') {
+    tmpPts.push(w); kick();
+    if (tmpPts.length === 1) { hint('Jetzt Punkt 2 der bekannten Strecke antippen.', true); return; }
+    const [a, b] = tmpPts, dist = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const v = await ask('Wie lang ist diese Strecke in Wirklichkeit (m)?', fmt(dist, 2));
+    if (v !== null && num(v) > 0 && S.bg) {
+      const k = num(v) / dist;
+      S.bg.scale *= k; S.bg.x = a[0] - (a[0] - S.bg.x) * k; S.bg.y = a[1] - (a[1] - S.bg.y) * k;
+      toast('Maßstab gesetzt. Jetzt die Grundstücksgrenze nachzeichnen.'); save();
+    }
+    setMode('normal'); fitView();
+  } else if (mode === 'drawPlot') {
+    if (tmpPts.length >= 3) {
+      const [fx, fy] = ws(...tmpPts[0]), [tx, ty] = ws(...w);
+      if (Math.hypot(fx - tx, fy - ty) < 22) { finishPlot(); return; }
+    }
+    tmpPts.push(w); kick();
+    hint(tmpPts.length < 3 ? 'Weitere Ecken antippen …' : 'Weitere Ecken – oder ersten Punkt antippen zum Schließen.', true, tmpPts.length >= 3 ? 'Fertig' : null, finishPlot);
+  }
+}
+function finishPlot() {
+  if (tmpPts.length < 3) return;
+  pushUndo(); const d = num($('sbAll').value);
+  S.plot.pts = tmpPts.slice(); S.plot.sb = S.plot.pts.map(() => d); tmpPts = [];
+  setMode('normal'); const bf = baufenster();
+  if (bf.length) { const xs = bf.map(p => p[0]), ys = bf.map(p => p[1]); S.b.cx = (Math.min(...xs) + Math.max(...xs)) / 2; S.b.cy = (Math.min(...ys) + Math.max(...ys)) / 2; }
+  commit(); fitView();
+}
+function setMode(m) {
+  mode = m; tmpPts = [];
+  $('bCalib').classList.toggle('on', m === 'calib'); $('bDrawPlot').classList.toggle('on', m === 'drawPlot'); $('bBgMove').classList.toggle('on', m === 'moveBg');
+  if (m === 'calib') hint('Punkt 1 einer bekannten Strecke im Plan antippen.', true);
+  else if (m === 'drawPlot') hint('Grundstücksecken nacheinander antippen.', true);
+  else if (m === 'moveBg') hint('Plan mit Finger/Maus verschieben.', true, 'Fertig', () => setMode('normal'));
+  else hint('');
+  kick();
+}
+function setPlotEdit(on) {
+  plotEdit = on; selEdge = -1; selVertex = -1;
+  $('bPlotEdit').classList.toggle('on', on); $('bPlotEdit2').classList.toggle('on', on);
+  if (on) { setMode('normal'); hint('Ecken ziehen · Kante antippen für eigenen Abstand', true, 'Fertig', () => setPlotEdit(false)); showTab('lage', true); }
+  else hint('');
+  renderEdgeCard(); kick();
+}
+
+/* ============ Kleine Dialoge ============ */
+function ask(t, v) {
+  return new Promise(res => {
+    $('dlgT').textContent = t; $('dlgI').value = v ?? ''; $('dlg').style.display = 'flex'; setTimeout(() => $('dlgI').select(), 30);
+    const done = r => { $('dlg').style.display = 'none'; $('dlgO').onclick = $('dlgC').onclick = $('dlgI').onkeydown = null; res(r); };
+    $('dlgO').onclick = () => done($('dlgI').value); $('dlgC').onclick = () => done(null);
+    $('dlgI').onkeydown = e => { if (e.key === 'Enter') done($('dlgI').value); if (e.key === 'Escape') done(null); };
+  });
+}
+let toastT = 0;
+function toast(t) { const el = $('toast'); el.textContent = t; el.style.display = 'block'; clearTimeout(toastT); toastT = setTimeout(() => el.style.display = 'none', 2800); }
+function hint(t, show, btn, fn) {
+  const el = $('hint'); el.textContent = t; el.style.display = show && t ? 'block' : 'none';
+  if (btn) { const b = document.createElement('button'); b.textContent = btn; b.onclick = fn; el.appendChild(b); }
+}
+
+/* ============ Seitenleiste ============ */
+function showTab(t, soft) {
+  document.querySelectorAll('#tabs button[data-t]').forEach(b => b.classList.toggle('on', b.dataset.t === t));
+  document.querySelectorAll('.pane').forEach(p => p.classList.toggle('on', p.id === 'p-' + t));
+  if (!soft) $('side').classList.remove('min');
+}
+document.querySelectorAll('#tabs button[data-t]').forEach(b => b.onclick = () => showTab(b.dataset.t));
+$('sheetToggle').onclick = () => { const s = $('side'); s.classList.toggle('min'); $('sheetToggle').textContent = s.classList.contains('min') ? '▴' : '▾'; setTimeout(resize, 220); };
+
+function renderPanel() {
+  renderFloors(); renderRooms(); renderSel(); syncBauInputs(); renderPlotSums(); renderEdgeCard(); renderStatus();
+  $('bUndo').disabled = !undoS.length; $('bRedo').disabled = !redoS.length;
+}
+function renderFloors() {
+  $('floorTabs').innerHTML = S.floors.map((f, i) => `<button data-f="${i}" class="${i === S.cur ? 'on' : ''}">${esc(f)}</button>`).join('');
+  $('floorList').innerHTML = S.floors.map((f, i) => `<input type="text" data-fl="${i}" value="${esc(f)}" style="width:70px" aria-label="Geschossname">`).join('');
+}
+$('floorTabs').onclick = e => { const b = e.target.closest('button'); if (!b) return; S.cur = +b.dataset.f; selRoom = null; renderPanel(); kick(); save(); };
+$('floorList').oninput = e => { const i = e.target.dataset.fl; if (i == null) return; S.floors[i] = e.target.value || '?'; renderFloors(); renderRooms(); save(); };
+
+function renderRooms() {
+  const dm = dimsFor(S.b), lay = layoutCache;
+  const opt = S.floors.map((f, i) => `<option value="${i}">${esc(f)}</option>`).join('');
+  const rows = S.rooms.map(r => {
+    const q = lay[r.floor]?.[r.id], na = q ? netArea(q, dm).a : 0, bad = q && na < r.area * 0.92;
+    return `<tr data-id="${r.id}" class="${r.id === selRoom ? 'sel' : ''}">
+      <td><span class="dot" style="background:${CATS[r.cat].c}"></span></td>
+      <td><input type="text" data-k="name" value="${esc(r.name)}" aria-label="Raumname"></td>
+      <td><input type="number" data-k="area" value="${r.area}" min="0.5" step="0.5" inputmode="decimal" aria-label="Soll-Fläche m²"></td>
+      <td><select data-k="floor" aria-label="Geschoss">${opt.replace(`value="${r.floor}"`, `value="${r.floor}" selected`)}</select></td>
+      <td class="act ${bad ? 'bad' : ''}" id="act-${r.id}">${q ? fmt(na) : '–'}</td>
+      <td><button class="x" data-del="${r.id}" title="Raum löschen" aria-label="Raum löschen">×</button></td></tr>`;
+  }).join('');
+  $('rt').innerHTML = `<thead><tr><th></th><th style="text-align:left">Raum</th><th>Soll m²</th><th>Gesch.</th><th>Ist</th><th></th></tr></thead><tbody>${rows}</tbody>`;
+  $('rt').querySelectorAll('th').forEach(t => { t.style.fontSize = '12px'; t.style.color = 'var(--mute)'; t.style.fontWeight = 500; });
+  renderSums();
+}
+function renderSums() {
+  const dm = dimsFor(S.b), tot = S.rooms.reduce((a, r) => a + r.area, 0);
+  $('sums').innerHTML = S.floors.map((f, i) => `<span>${esc(f)}: <b>${fmt(floorSum(i))} m²</b></span>`).join('') +
+    `<span>Summe NUF: <b>${fmt(tot)} m²</b></span><span>BGF/Geschoss: <b>${fmt(dm.Wo * dm.Do)} m²</b></span>`;
+}
+function updateActs() {
+  const dm = dimsFor(S.b);
+  for (const r of S.rooms) {
+    const el = $('act-' + r.id); if (!el) continue; const q = layoutCache[r.floor]?.[r.id];
+    const na = q ? netArea(q, dm).a : 0; el.textContent = q ? fmt(na) : '–'; el.classList.toggle('bad', !!q && na < r.area * 0.92);
+  }
+  renderSums(); renderStatus();
+}
+$('rt').addEventListener('input', e => {
+  const tr = e.target.closest('tr'); if (!tr || !e.target.dataset.k) return;
+  const r = S.rooms.find(x => x.id === tr.dataset.id), k = e.target.dataset.k;
+  if (k === 'name') { r.name = e.target.value; r.cat = guessCat(r.name); tr.querySelector('.dot').style.background = CATS[r.cat].c; renderSel(); }
+  if (k === 'area') { const v = num(e.target.value); if (v <= 0) return; r.area = v; }
+  if (k === 'floor') return;
+  recompute(); ensureFitLive(); updateActs(); save(); kick();
+});
+$('rt').addEventListener('change', e => {
+  const tr = e.target.closest('tr'); if (!tr) return;
+  if (e.target.dataset.k === 'floor') { pushUndo(); const r = S.rooms.find(x => x.id === tr.dataset.id); r.floor = +e.target.value; r.adj = []; S.rooms.forEach(o => o.adj = o.adj.filter(a => a !== r.id)); commit(); }
+  else if (e.target.dataset.k === 'area') { commit(); }
+});
+$('rt').addEventListener('focusin', e => { const tr = e.target.closest('tr'); if (tr && selRoom !== tr.dataset.id) { selRoom = tr.dataset.id; const r = S.rooms.find(x => x.id === selRoom); if (r && r.floor !== S.cur) { S.cur = r.floor; renderFloors(); } document.querySelectorAll('#rt tr').forEach(t => t.classList.toggle('sel', t.dataset.id === selRoom)); renderSel(); kick(); } });
+$('rt').addEventListener('click', e => {
+  const id = e.target.dataset?.del; if (!id) return;
+  pushUndo(); S.rooms = S.rooms.filter(r => r.id !== id); S.rooms.forEach(r => r.adj = r.adj.filter(a => a !== id)); if (selRoom === id) selRoom = null; commit();
+});
+$('bAddRoom').onclick = () => { pushUndo(); const r = mkRoom('Raum ' + (S.rooms.length + 1), 12, S.cur); S.rooms.push(r); selRoom = r.id; commit(); };
+function renderSel() {
+  const r = S.rooms.find(x => x.id === selRoom), el = $('selCard');
+  if (!r) { el.style.display = 'none'; return; }
+  el.style.display = 'block';
+  const others = floorRooms(r.floor).filter(o => o.id !== r.id);
+  el.innerHTML = `<b>${esc(r.name)}</b>
+    <p class="note">Nutzung</p><div class="chips" id="catChips">${Object.entries(CATS).map(([k, v]) => `<button class="chip ${r.cat === k ? 'on' : ''}" data-cat="${k}"><span class="dot" style="background:${v.c};width:10px;height:10px"></span> ${v.n}</button>`).join('')}</div>
+    <p class="note">Soll angrenzen an (rote Linie = noch nicht erfüllt)</p><div class="chips" id="adjChips">${others.map(o => `<button class="chip ${r.adj.includes(o.id) ? 'on' : ''}" data-adj="${o.id}">${esc(o.name)}</button>`).join('') || '<span class="note">Keine weiteren Räume in diesem Geschoss.</span>'}</div>`;
+}
+$('selCard').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return; const r = S.rooms.find(x => x.id === selRoom); if (!r) return;
+  pushUndo();
+  if (b.dataset.cat) r.cat = b.dataset.cat;
+  if (b.dataset.adj) {
+    const o = S.rooms.find(x => x.id === b.dataset.adj), on = r.adj.includes(o.id);
+    r.adj = on ? r.adj.filter(a => a !== o.id) : [...r.adj, o.id]; o.adj = on ? o.adj.filter(a => a !== r.id) : [...o.adj, r.id];
+    variants.floor = -1;
+  }
+  commit(true);
+});
+$('preset').onchange = e => { if (!e.target.value) return; pushUndo(); loadPreset(e.target.value); e.target.value = ''; selRoom = null; recompute(); S.floors.forEach((_, f) => S.trees[f] = makeVariants(f)[0]); commit(); fitView(); };
+
+function parseBook(txt) {
+  const out = [];
+  for (let line of txt.split(/\r?\n/)) {
+    line = line.trim(); if (!line) continue;
+    let count = 1; const cm = line.match(/^(\d+)\s*[x×]\s+/i); if (cm) { count = +cm[1]; line = line.slice(cm[0].length); }
+    let floor = null; const fm = line.match(/(?:^|[\s;\t,])((?:\d\.?\s*)?OG|EG|UG|KG|DG|SG)\s*$/i); if (fm) { floor = fm[1].toUpperCase().replace(/\s/g, ''); line = line.slice(0, fm.index).trim(); }
+    const parts = line.split(/\t|;/).map(s => s.trim()).filter(Boolean);
+    let name, area;
+    if (parts.length >= 2 && /^\d/.test(parts[1])) { name = parts[0]; area = num(parts[1]); if (parts[2] && !floor) floor = parts[2].toUpperCase(); }
+    else { const m = line.match(/^(.*?)[\s:=,]+(\d+(?:[.,]\d+)?)\s*(?:m²|m2|qm)?\s*$/i); if (!m) continue; name = m[1].replace(/[:\-–]+$/, '').trim(); area = num(m[2]); }
+    if (!name || !(area > 0)) continue;
+    for (let i = 1; i <= count; i++) out.push({ name: count > 1 ? `${name} ${i}` : name, area, floor });
+  }
+  return out;
+}
+function importBook(replace) {
+  const list = parseBook($('paste').value);
+  if (!list.length) { toast('Keine Räume erkannt – Format z. B. „Küche 12“.'); return; }
+  pushUndo();
+  if (replace) { S.rooms = []; S.trees = {}; S.floors = []; }
+  for (const it of list) {
+    let f = it.floor ? S.floors.indexOf(it.floor) : (replace ? -1 : S.cur);
+    if (it.floor && f < 0) { S.floors.push(it.floor); f = S.floors.length - 1; }
+    if (f < 0) { if (!S.floors.length) S.floors.push('EG'); f = 0; }
+    S.rooms.push(mkRoom(it.name, it.area, f));
+  }
+  if (!S.floors.length) S.floors.push('EG');
+  const order = ['UG', 'KG', 'SG', 'EG', 'OG', '1OG', '1.OG', '2OG', '2.OG', '3OG', '3.OG', 'DG'], old = S.floors.slice();
+  S.floors.sort((a, b) => (order.indexOf(a) + 99) % 99 - (order.indexOf(b) + 99) % 99);
+  S.rooms.forEach(r => r.floor = S.floors.indexOf(old[r.floor]));
+  S.cur = 0; recompute();
+  S.floors.forEach((_, f) => { if (replace) S.trees[f] = makeVariants(f)[0]; });
+  commit(); fitView(); toast(list.length + ' Räume übernommen');
+}
+$('bImport').onclick = () => importBook(true);
+$('bAppend').onclick = () => importBook(false);
+
+/* ---- Gebäude-Reiter ---- */
+function syncBauInputs() {
+  const b = S.b, dm = dimsFor(b);
+  document.querySelectorAll('#modeChips .chip').forEach(c => c.classList.toggle('on', c.dataset.m === b.mode));
+  $('autoBox').style.display = b.mode === 'auto' ? '' : 'none'; $('fixBox').style.display = b.mode === 'fix' ? '' : 'none';
+  const set = (id, v) => { if (document.activeElement !== $(id)) $(id).value = v; };
+  set('aspect', b.aspect); $('aspectV').textContent = fmt(b.aspect, 2); set('factor', b.factor);
+  set('fixW', +(b.mode === 'fix' ? b.fw : dm.Wo).toFixed(2)); set('fixD', +(b.mode === 'fix' ? b.fd : dm.Do).toFixed(2));
+  set('angle', b.angle); $('angleV').textContent = fmt(b.angle, 1) + '°'; set('wOut', b.wOut); set('wIn', b.wIn);
+}
+$('modeChips').onclick = e => {
+  const m = e.target.closest('.chip')?.dataset.m; if (!m || m === S.b.mode) return; pushUndo();
+  const dm = dimsFor(S.b); if (m === 'fix') { S.b.fw = +dm.Wo.toFixed(2); S.b.fd = +dm.Do.toFixed(2); } S.b.mode = m; commit();
+};
+const bauInput = (id, fn, live) => { $(id).addEventListener('input', () => { fn(num($(id).value)); recompute(); if (live) ensureFitLive(); updateActs(); syncBauInputs(); kick(); save(); }); $(id).addEventListener('change', () => commit()); $(id).addEventListener('pointerdown', () => pushUndo()); $(id).addEventListener('focus', () => pushUndo()); };
+bauInput('aspect', v => S.b.aspect = v, true);
+bauInput('factor', v => S.b.factor = clamp(v, 0, 60), true);
+bauInput('fixW', v => { if (v >= 3) S.b.fw = v; }, true);
+bauInput('fixD', v => { if (v >= 3) S.b.fd = v; }, true);
+bauInput('wOut', v => { if (v > 0) S.b.wOut = v; }, true);
+bauInput('wIn', v => { if (v > 0) S.b.wIn = v; });
+$('angle').addEventListener('pointerdown', () => pushUndo());
+$('angle').addEventListener('input', () => { const c = { ...S.b, angle: num($('angle').value) }; if (validB(c)) S.b = c; syncBauInputs(); kick(); });
+$('angle').addEventListener('change', () => commit(true));
+$('bAlign').onclick = () => {
+  const p = S.plot.pts; if (p.length < 2) return; let best = 0, bl = 0;
+  for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l > bl) { bl = l; best = i; } }
+  pushUndo(); S.b.angle = edgeAngles()[best]; commit();
+};
+$('bCenter').onclick = () => { const bf = baufenster(); if (!bf.length) return; pushUndo(); const xs = bf.map(p => p[0]), ys = bf.map(p => p[1]); S.b.cx = (Math.min(...xs) + Math.max(...xs)) / 2; S.b.cy = (Math.min(...ys) + Math.max(...ys)) / 2; commit(); };
+$('bAddFloor').onclick = () => { pushUndo(); const n = S.floors.length; S.floors.push(n === 1 ? 'OG' : n === 2 ? 'DG' : (n - 1) + '.OG'); S.cur = S.floors.length - 1; commit(); };
+$('bDelFloor').onclick = () => {
+  if (S.floors.length < 2) { toast('Mindestens ein Geschoss bleibt bestehen.'); return; }
+  pushUndo(); const f = S.cur, to = f > 0 ? f - 1 : 0;
+  S.rooms.forEach(r => { if (r.floor === f) r.floor = to; else if (r.floor > f) r.floor--; });
+  const tr = {}; S.floors.forEach((_, i) => { if (i < f) tr[i] = S.trees[i]; else if (i > f) tr[i - 1] = S.trees[i]; }); tr[to] = null; S.trees = tr;
+  S.floors.splice(f, 1); S.cur = Math.min(to, S.floors.length - 1); commit();
+};
+$('bAuto').onclick = autoAll;
+$('bVar').onclick = $('bVar2').onclick = () => nextVariant(S.cur);
+$('bFit').onclick = fitView;
+$('bUndo').onclick = undo; $('bRedo').onclick = redo;
+$('bPlotEdit').onclick = $('bPlotEdit2').onclick = () => setPlotEdit(!plotEdit);
+
+/* ---- Lageplan-Reiter ---- */
+function renderPlotSums() {
+  const pa = Math.abs(polyArea(S.plot.pts)), bf = baufenster(), ba = Math.abs(polyArea(bf)), dm = dimsFor(S.b);
+  const grz = pa ? dm.Wo * dm.Do / pa : 0, gfz = pa ? dm.Wo * dm.Do * S.floors.length / pa : 0;
+  $('plotSums').innerHTML = `<span>Grundstück: <b>${fmt(pa)} m²</b></span><span>Baufenster: <b>${fmt(ba)} m²</b></span><span>GRZ: <b>${fmt(grz, 2)}</b></span><span>GFZ: <b>${fmt(gfz, 2)}</b></span>`;
+  if (document.activeElement !== $('bgOp')) $('bgOp').value = S.bg?.op ?? 0.6;
+}
+function renderEdgeCard() {
+  const el = $('edgeCard');
+  if (selEdge >= 0 && selEdge < S.plot.pts.length) {
+    const p = S.plot.pts, a = p[selEdge], b = p[(selEdge + 1) % p.length];
+    el.innerHTML = `<b>Kante ${selEdge + 1}</b> · Länge ${fmt(Math.hypot(b[0] - a[0], b[1] - a[1]), 2)} m
+      <label class="f"><span>Abstand zu dieser Grenze (m)</span><input type="number" id="sbOne" min="0" step="0.1" value="${S.plot.sb[selEdge] ?? 0}"></label>
+      <div class="row"><button class="btn" id="bInsV">Punkt in Kantenmitte einfügen</button></div>`;
+    $('sbOne').oninput = e => { S.plot.sb[selEdge] = Math.max(0, num(e.target.value)); ensureFitLive(); renderPlotSums(); kick(); save(); };
+    $('sbOne').onfocus = () => pushUndo(); $('sbOne').onchange = () => commit();
+    $('bInsV').onclick = () => { pushUndo(); const i = selEdge; S.plot.pts.splice(i + 1, 0, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]); S.plot.sb.splice(i + 1, 0, S.plot.sb[i]); selEdge = -1; commit(); };
+  } else if (selVertex >= 0 && plotEdit) {
+    el.innerHTML = `<b>Ecke ${selVertex + 1}</b><div class="row"><button class="btn" id="bDelV">Ecke löschen</button></div>`;
+    $('bDelV').onclick = () => { if (S.plot.pts.length <= 3) { toast('Mindestens 3 Ecken.'); return; } pushUndo(); S.plot.pts.splice(selVertex, 1); S.plot.sb.splice(selVertex, 1); selVertex = -1; commit(); };
+  } else el.innerHTML = `<p class="note">Im Modus „Grundstück“ eine Kante antippen, um ihren eigenen Abstand festzulegen, oder eine Ecke ziehen.</p>`;
+}
+$('bSbAll').onclick = () => { pushUndo(); const d = Math.max(0, num($('sbAll').value)); S.plot.sb = S.plot.pts.map(() => d); commit(); };
+$('bDrawPlot').onclick = () => { setPlotEdit(false); setMode(mode === 'drawPlot' ? 'normal' : 'drawPlot'); };
+$('bCalib').onclick = () => { if (!S.bg) { toast('Zuerst einen Lageplan laden.'); return; } setPlotEdit(false); setMode(mode === 'calib' ? 'normal' : 'calib'); };
+$('bBgMove').onclick = () => { if (!S.bg) { toast('Zuerst einen Lageplan laden.'); return; } setPlotEdit(false); setMode(mode === 'moveBg' ? 'normal' : 'moveBg'); };
+$('bRect').onclick = async () => {
+  const v = await ask('Grundstück als Rechteck: Breite × Tiefe in m (z. B. 20 x 30)', '20 x 30'); if (!v) return;
+  const m = v.match(/(\d+(?:[.,]\d+)?)\s*[x×*]\s*(\d+(?:[.,]\d+)?)/i); if (!m) return;
+  const w = num(m[1]), d = num(m[2]); pushUndo();
+  S.plot.pts = [[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]]; S.plot.sb = [0, 1, 2, 3].map(() => num($('sbAll').value));
+  S.b.cx = 0; S.b.cy = 0; commit(); fitView();
+};
+$('bgOp').oninput = e => { if (S.bg) { S.bg.op = num(e.target.value); kick(); save(); } };
+$('bBgDel').onclick = () => { S.bg = null; bgImg = null; kick(); save(); };
+$('fileBg').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try {
+    let url;
+    if (f.type === 'application/pdf' || /\.pdf$/i.test(f.name)) { toast('PDF wird gelesen …'); url = await pdfToImage(f); }
+    else url = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(f); });
+    url = await shrink(url, 2600);
+    const img = await loadImg(url);
+    const bb = S.plot.pts.length ? S.plot.pts : [[-10, -10], [10, 10]], xs = bb.map(p => p[0]), ys = bb.map(p => p[1]);
+    const sc = 0.05, cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+    S.bg = { src: url, scale: sc, x: cx - img.width * sc / 2, y: cy - img.height * sc / 2, op: 0.6 }; bgImg = img;
+    fitViewBg(); save(); renderPlotSums();
+    toast('Plan geladen – jetzt Maßstab kalibrieren.'); setPlotEdit(false); setMode('calib');
+  } catch (err) { toast('Datei konnte nicht gelesen werden.'); }
+};
+function fitViewBg() {
+  if (!bgImg) return fitView();
+  const w = bgImg.width * S.bg.scale, h = bgImg.height * S.bg.scale;
+  view.s = Math.min((W - 40) / w, (H - 140) / h); view.ox = W / 2 - (S.bg.x + w / 2) * view.s; view.oy = 64 + (H - 120) / 2 - (S.bg.y + h / 2) * view.s; kick();
+}
+const loadImg = src => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; });
+async function shrink(url, max) {
+  const img = await loadImg(url); const k = Math.min(1, max / Math.max(img.width, img.height));
+  if (k >= 1 && url.length < 3e6) return url;
+  const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', 0.85);
+}
+function loadScript(src) { return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = rej; document.head.appendChild(s); }); }
+async function pdfToImage(file) {
+  const base = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+  if (!window.pdfjsLib) await loadScript(base + 'pdf.min.js');
+  window.pdfjsLib.GlobalWorkerOptions.workerSrc = base + 'pdf.worker.min.js';
+  const pdf = await window.pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+  const page = await pdf.getPage(1), vp0 = page.getViewport({ scale: 1 }), k = Math.min(4, 2600 / Math.max(vp0.width, vp0.height)), vp = page.getViewport({ scale: k });
+  const c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height;
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+  await page.render({ canvasContext: g, viewport: vp }).promise;
+  return c.toDataURL('image/jpeg', 0.85);
+}
+
+/* ============ Export ============ */
+let dlNs = null;
+try { window.claude?.use?.('downloads').then(x => dlNs = x).catch(() => { }); } catch (e) { }
+async function saveFile(name, data, mime) {
+  if (dlNs) {
+    try { await dlNs.save({ filename: name, data }); toast('Gespeichert: ' + name); return true; }
+    catch (e) { if (e?.code === 'declined') return false; if (e?.code !== 'rejected_extension') { toast('Speichern nicht möglich (' + (e?.code || 'Fehler') + ').'); return false; } throw e; }
+  }
+  if (window.claude) { toast('Speichern ist in dieser Ansicht nicht verfügbar.'); return false; }
+  const blob = data instanceof Blob ? data : new Blob([data], { type: mime });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000); return true;
+}
+const fname = ext => 'grundriss_' + new Date().toLocaleDateString('de-DE').replace(/\./g, '-') + '.' + ext;
+$('bPng').onclick = () => {
+  const ow = W, oh = H, k = 2, c = document.createElement('canvas'); c.width = ow * k; c.height = oh * k;
+  const d = disp[S.cur] || layoutCache[S.cur];
+  draw(c.getContext('2d'), ow, oh, k, layoutCache[S.cur] || d, false);
+  c.toBlob(b => saveFile(fname('png'), b, 'image/png'), 'image/png');
+};
+function geom() {
+  // alle Geschosse in Weltkoordinaten (m); Geschoss f um f*(Breite+8) nach rechts versetzt
+  const dm = dimsFor(S.b), a = rad(S.b.angle), cs = Math.cos(a), sn = Math.sin(a);
+  const span = Math.max(...S.plot.pts.map(p => p[0]), S.b.cx + dm.Wo) - Math.min(...S.plot.pts.map(p => p[0]), S.b.cx - dm.Wo) + 8;
+  return S.floors.map((fl, f) => {
+    const dx = f * span, tr = (x, y) => { const lx = x - dm.W / 2, ly = y - dm.D / 2; return [S.b.cx + lx * cs - ly * sn + dx, S.b.cy + lx * sn + ly * cs]; };
+    const t = S.b.wOut, lay = layoutCache[f] || {};
+    return {
+      name: fl, dx,
+      outer: [[-t, -t], [dm.W + t, -t], [dm.W + t, dm.D + t], [-t, dm.D + t]].map(p => tr(...p)),
+      inner: [[0, 0], [dm.W, 0], [dm.W, dm.D], [0, dm.D]].map(p => tr(...p)),
+      rooms: Object.entries(lay).map(([id, r]) => {
+        const room = S.rooms.find(x => x.id === id), na = netArea(r, dm);
+        return { id, name: id === FREE ? 'frei' : room?.name || '', cat: room?.cat, area: na.a, pts: [[r.x, r.y], [r.x + r.w, r.y], [r.x + r.w, r.y + r.h], [r.x, r.y + r.h]].map(p => tr(...p)), c: tr(r.x + r.w / 2, r.y + r.h / 2) };
+      }),
+      plot: S.plot.pts.map(p => [p[0] + dx, p[1]]), bf: baufenster().map(p => [p[0] + dx, p[1]])
+    };
+  });
+}
+function svgString() {
+  const G = geom(), all = G.flatMap(g => [...g.plot, ...g.outer]), xs = all.map(p => p[0]), ys = all.map(p => p[1]);
+  const x0 = Math.min(...xs) - 3, y0 = Math.min(...ys) - 5, w = Math.max(...xs) + 3 - x0, h = Math.max(...ys) + 3 - y0;
+  const P = pts => pts.map(p => p.map(v => v.toFixed(3)).join(',')).join(' ');
+  let s = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x0} ${y0} ${w} ${h}" width="${(w * 20).toFixed(0)}" height="${(h * 20).toFixed(0)}" font-family="Inter,Arial,sans-serif"><rect x="${x0}" y="${y0}" width="${w}" height="${h}" fill="#fff"/>`;
+  for (const g of G) {
+    if (g.plot.length >= 3) s += `<polygon points="${P(g.plot)}" fill="none" stroke="#333" stroke-width="0.06" stroke-dasharray="0.6 0.2 0.1 0.2"/><polygon points="${P(g.bf)}" fill="#0b5d6312" stroke="#0b5d63" stroke-width="0.05" stroke-dasharray="0.3 0.2"/>`;
+    for (const r of g.rooms) s += `<polygon points="${P(r.pts)}" fill="${r.id === FREE ? '#fff' : CATS[r.cat]?.c || '#eee'}" stroke="#2b2f33" stroke-width="${S.b.wIn}"/>`;
+    s += `<path d="M${P(g.outer)}Z M${P(g.inner)}Z" fill="#24282c" fill-rule="evenodd"/>`;
+    for (const r of g.rooms) s += `<text x="${r.c[0].toFixed(2)}" y="${r.c[1].toFixed(2)}" font-size="0.42" text-anchor="middle" fill="#14161a"><tspan font-weight="600">${esc(r.name)}</tspan><tspan x="${r.c[0].toFixed(2)}" dy="0.55" font-size="0.36">${fmt(r.area)} m²</tspan></text>`;
+    const xs2 = g.outer.map(p => p[0]); s += `<text x="${((Math.min(...xs2) + Math.max(...xs2)) / 2).toFixed(2)}" y="${(Math.min(...g.outer.map(p => p[1])) - 1.6).toFixed(2)}" font-size="0.9" font-weight="700" text-anchor="middle">${esc(g.name)}</text>`;
+  }
+  return s + '</svg>';
+}
+$('bSvg').onclick = () => saveFile(fname('svg'), svgString(), 'image/svg+xml');
+function dxfString() {
+  const G = geom(), L = [];
+  const add = (...a) => L.push(...a);
+  const line = (lay, a, b) => add('0', 'LINE', '8', lay, '10', a[0].toFixed(4), '20', (-a[1]).toFixed(4), '30', '0', '11', b[0].toFixed(4), '21', (-b[1]).toFixed(4), '31', '0');
+  const poly = (lay, pts) => pts.forEach((p, i) => line(lay, p, pts[(i + 1) % pts.length]));
+  const text = (lay, p, h, t) => add('0', 'TEXT', '8', lay, '10', p[0].toFixed(4), '20', (-p[1]).toFixed(4), '30', '0', '40', String(h), '1', t.replace(/[\r\n]/g, ' '), '72', '1', '11', p[0].toFixed(4), '21', (-p[1]).toFixed(4), '31', '0');
+  const layers = [['GRUNDSTUECK', 7], ['BAUFENSTER', 4], ['AUSSENWAND', 7], ['INNENWAND', 8], ['RAUMSTEMPEL', 3], ['GESCHOSS', 2]];
+  add('0', 'SECTION', '2', 'HEADER', '9', '$INSUNITS', '70', '6', '0', 'ENDSEC');
+  add('0', 'SECTION', '2', 'TABLES', '0', 'TABLE', '2', 'LAYER', '70', String(layers.length));
+  for (const [n, c] of layers) add('0', 'LAYER', '2', n, '70', '0', '62', String(c), '6', 'CONTINUOUS');
+  add('0', 'ENDTAB', '0', 'ENDSEC', '0', 'SECTION', '2', 'ENTITIES');
+  for (const g of G) {
+    if (g.plot.length >= 3) { poly('GRUNDSTUECK', g.plot); poly('BAUFENSTER', g.bf); }
+    poly('AUSSENWAND', g.outer); poly('AUSSENWAND', g.inner);
+    for (const r of g.rooms) { poly('INNENWAND', r.pts); text('RAUMSTEMPEL', r.c, 0.35, r.name); text('RAUMSTEMPEL', [r.c[0], r.c[1] + 0.5], 0.28, fmt(r.area) + ' m2'); }
+    const top = Math.min(...g.outer.map(p => p[1])), mx = g.outer.reduce((a, p) => a + p[0], 0) / 4; text('GESCHOSS', [mx, top - 1.5], 0.8, g.name);
+  }
+  add('0', 'ENDSEC', '0', 'EOF');
+  return L.join('\n') + '\n';
+}
+$('bDxf').onclick = async () => {
+  const s = dxfString();
+  try { await saveFile(fname('dxf'), s, 'application/dxf'); }
+  catch (e) { await saveFile(fname('dxf') + '.txt', s, 'text/plain') && toast('Als .dxf.txt gespeichert – Endung „.txt“ entfernen, dann in CAD öffnen.'); }
+};
+$('bCopyDxf').onclick = async () => { try { await navigator.clipboard.writeText(dxfString()); toast('DXF kopiert – in eine Textdatei „plan.dxf“ einfügen.'); } catch (e) { toast('Kopieren nicht erlaubt.'); } };
+$('bJson').onclick = () => saveFile(fname('json'), JSON.stringify({ app: 'grundrissgenerator', v: 1, ...JSON.parse(snap()), bg: S.bg }), 'application/json');
+$('fileJson').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try { const o = JSON.parse(await f.text()); if (!o.rooms) throw 0; pushUndo(); loadObj(o); commit(true); fitView(); toast('Projekt geladen'); }
+  catch (err) { toast('Keine gültige Projektdatei.'); }
+};
+$('bReset').onclick = async () => { const v = await ask('Alles verwerfen und mit der Beispiel-Vorlage neu beginnen? Zum Bestätigen „ja“ eingeben.', ''); if (v?.trim().toLowerCase() !== 'ja') return; pushUndo(); S = defaultState(); bgImg = null; loadPreset('efh'); recompute(); S.floors.forEach((_, f) => S.trees[f] = makeVariants(f)[0]); commit(); fitView(); };
+
+/* ============ Tastatur ============ */
+addEventListener('keydown', e => {
+  if (e.target.matches('input,textarea,select')) return;
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
+  else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); }
+  else if (e.key === 'Escape') { setMode('normal'); setPlotEdit(false); }
+  else if ((e.key === 'Delete' || e.key === 'Backspace') && selRoom) { pushUndo(); const id = selRoom; S.rooms = S.rooms.filter(r => r.id !== id); S.rooms.forEach(r => r.adj = r.adj.filter(a => a !== id)); selRoom = null; commit(); }
+});
+
+/* ============ Status ============ */
+function renderStatus() {
+  const dm = dimsFor(S.b), f = S.cur, sum = floorSum(f), cap = dm.cap;
+  const unmet = floorRooms(f).reduce((n, r) => n + r.adj.filter(o => o > r.id && layoutCache[f]?.[o] && layoutCache[f]?.[r.id] && shared(layoutCache[f][r.id], layoutCache[f][o]) < 0.9).length, 0);
+  $('status').innerHTML = `<span><b>${esc(S.floors[f])}</b> · ${floorRooms(f).length} Räume</span><span>Raumbuch <b>${fmt(sum)} m²</b></span><span>Außenmaß <b>${fmt(dm.Wo, 2)} × ${fmt(dm.Do, 2)} m</b></span><span>BGF <b>${fmt(dm.Wo * dm.Do)} m²</b></span>` +
+    (sum > cap * 1.001 ? `<span class="bad">Kubatur zu klein: Räume werden verkleinert</span>` : '') +
+    (unmet ? `<span class="bad">${unmet} Nachbarschaft${unmet > 1 ? 'en' : ''} offen</span>` : '') +
+    (fitBad ? `<span class="bad">Gebäude passt nicht ins Baufenster</span>` : '');
+}
+
+/* ============ Start ============ */
+function loadObj(o) {
+  S = defaultState();
+  Object.assign(S, { floors: o.floors, cur: o.cur || 0, rooms: o.rooms, trees: o.trees || {}, b: { ...S.b, ...o.b }, plot: o.plot || S.plot, bg: o.bg || null });
+  nextId = Math.max(o.nextId || 1, ...S.rooms.map(r => +String(r.id).slice(1) + 1 || 1));
+  bgImg = null;
+  if (S.bg?.src) loadImg(S.bg.src).then(i => { bgImg = i; kick(); }).catch(() => { S.bg = null; });
+}
+function start(hotData) {
+  let o = hotData && hotData.rooms ? hotData : null;
+  if (!o) { try { const t = localStorage.getItem('grundriss.v1'); if (t) o = JSON.parse(t); } catch (e) { } }
+  if (o && o.rooms) loadObj(o);
+  else { S = defaultState(); loadPreset('efh'); }
+  resize();
+  recompute();
+  if (!o) S.floors.forEach((_, f) => S.trees[f] = makeVariants(f)[0]);
+  commit(!!o);
+  fitView();
+  window.claude?.hot?.snapshot?.(() => JSON.parse(snap()));
+}
+new ResizeObserver(() => { const keep = W; resize(); if (!keep) fitView(); }).observe($('stage'));
+const hot = window.claude?.hot;
+if (hot?.ready) hot.ready(d => start(d)); else start(hot?.data ?? null);
+}
+</script>
+</body>
+</html>
