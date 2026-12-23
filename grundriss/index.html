@@ -1381,7 +1381,7 @@ function finishPlot(pts, label, src) {
   if (bf.length) { const xs = bf.map(p => p[0]), ys = bf.map(p => p[1]); S.b.cx = (Math.min(...xs) + Math.max(...xs)) / 2; S.b.cy = (Math.min(...ys) + Math.max(...ys)) / 2; }
   orientToStreet();
   recompute(); applyGen(generateAll());
-  commit(); fitView(); toast((label ? 'Flurstück ' + label : 'Grundstück') + ' übernommen. Straßenseite prüfen: Kante antippen.');
+  commit(); fitView(); toast((label ? (/^Gemarkung/.test(label) ? '' : 'Flurstück ') + label : 'Grundstück') + ' übernommen. Straßenseite prüfen: Kante antippen.');
   setPlotEdit(true);
 }
 /* Straßenseite schätzen: Kante, vor der kein Nachbarflurstück liegt (bei mehreren: die längste) */
@@ -1758,13 +1758,20 @@ function toLocal(rings, origin) {
     return { ...r, pts };
   }).filter(r => r.pts.length >= 3);
 }
+/* ALKIS-Flurstückskennzeichen LL GGGG FFF ZZZZZ NNNN lesbar machen */
+function fmtKennz(k, gmkName) {
+  const m = String(k || '').replace(/\s/g, '').match(/^(\d{2})(\d{4})(\d{3}|_{3})(\d{5})([\d_]{0,4})/);
+  if (!m) return k || '';
+  const n = m[5].replace(/_/g, '');
+  return 'Gemarkung ' + (gmkName || +m[2]) + (/\d/.test(m[3]) ? ', Flur ' + (+m[3]) : '') + ', Flurstück ' + (+m[4]) + (n ? '/' + (+n) : '');
+}
 function parseGeo(text, name) {
   const t = text.trim(), rings = [];
   if (t[0] === '{' || t[0] === '[') {
     const g = JSON.parse(t), feats = g.features || (g.type === 'Feature' ? [g] : Array.isArray(g) ? g : [{ geometry: g }]);
     for (const f of feats) {
       const geo = f.geometry || f, pr = f.properties || {};
-      const label = pr.flstkennz || pr.flurstueckskennzeichen || pr.label || pr.name || (pr.zaehler ? pr.zaehler + (pr.nenner ? '/' + pr.nenner : '') : '');
+      const label = fmtKennz(pr.flstkennz || pr.flurstueckskennzeichen || pr.fsko, pr.namgmk || pr.gemarkung) || pr.label || pr.name || (pr.zaehler ? pr.zaehler + (pr.nenner ? '/' + pr.nenner : '') : '');
       const kind = /geb(ae|ä|a)ude|building/i.test(JSON.stringify(pr).slice(0, 400)) ? 'gebaeude' : 'flurstueck';
       const polys = geo?.type === 'Polygon' ? [geo.coordinates] : geo?.type === 'MultiPolygon' ? geo.coordinates : [];
       for (const pl of polys) rings.push({ pts: pl[0].map(c => [c[0], c[1]]), kind, label: String(label) });
@@ -1789,8 +1796,9 @@ function parseGeo(text, name) {
     const list = feats.length ? feats : [doc.documentElement];
     for (const fe of list) {
       const ln = fe.localName || '', kind = /geb(ae|ä|a)ude|building|bauwerk/i.test(ln) ? 'gebaeude' : 'flurstueck', desc = [...fe.getElementsByTagName('*')];
-      const lab = desc.find(e => /flstkennz|flurstueckskennzeichen|^kennzeichen$/i.test(e.localName))?.textContent
-        || desc.filter(e => /^(zaehler|nenner)$/i.test(e.localName)).map(e => e.textContent).join('/') || '';
+      const val = re => desc.find(e => re.test(e.localName))?.textContent?.trim() || '';
+      const lab = fmtKennz(val(/^(flstkennz|flurstueckskennzeichen|kennzeichen|fsko)$/i), val(/^(namgmk|gemarkung|gemarkungsname)$/i))
+        || desc.filter(e => /^(zaehler|nenner|zae|nen)$/i.test(e.localName)).map(e => e.textContent).filter(Boolean).join('/') || '';
       const exts = desc.filter(e => e.localName === 'exterior' || e.localName === 'outerBoundaryIs');
       for (const ex of exts.length ? exts : [fe]) {
         const sub = [...ex.getElementsByTagName('*')], pls = sub.filter(e => e.localName === 'posList' || e.localName === 'coordinates');
