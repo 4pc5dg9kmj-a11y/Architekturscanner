@@ -61,6 +61,15 @@ einfach öffnen oder bei laufendem Server <http://localhost:8000/grundriss>.
 - Lageplan als Bild/PDF laden, Maßstab kalibrieren, Grundstücksgrenze
   nachzeichnen, **Abstand je Grenze** festlegen → Baufenster. Das Gebäude
   verlässt das Baufenster nie (Verschieben, Skalieren, Drehen werden begrenzt).
+- Automatischer **Flur, Hauseingang und Treppe**, Türen und Fenster; einstellbare
+  Flur- und Türbreiten, barrierefrei nach DIN 18040-2.
+- **Regelwerk** mit Prüfliste: Zugang jedes Raums, Mindestbreiten, keine
+  Schlauchräume, Belichtung, Treppe nach DIN 18065.
+- **Baurecht aller 16 Bundesländer**: Abstandsflächen nach Landesbauordnung,
+  GRZ/GFZ/Vollgeschosse, Straßen- und Nachbargrenzen.
+- **Flurstücke aus dem Geoportal** übernehmen (GeoJSON, ALKIS-GML, DXF, KML) oder
+  mit laufendem Server per Adresse live abrufen (`/api/geo/flurstuecke`).
+
 - Mehrere Geschosse, Nachbarschaftswünsche, automatische Varianten, GRZ/GFZ.
 - Export: PNG, SVG, DXF (Layer, Meter), Projekt als JSON. Undo/Redo.
 

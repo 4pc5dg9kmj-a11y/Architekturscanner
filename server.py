@@ -79,7 +79,23 @@ async def grundriss():
     return FileResponse(ROOT / "grundriss" / "index.html")
 
 
-app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
+@app.get("/api/geo/ping")
+def geo_ping():
+    return {"ok": True}
+
+
+@app.get("/api/geo/flurstuecke")
+def geo_flurstuecke(q: str, land: str | None = None):
+    """Flurstücke rund um eine Adresse vom Geodienst des Landes (ALKIS-WFS)."""
+    from scanner.geo import flurstuecke
+
+    try:
+        return flurstuecke(q, land)
+    except Exception as exc:
+        return JSONResponse({"error": str(exc)}, status_code=502)
+
+
+app.mount("/static",StaticFiles(directory=ROOT / "static"), name="static")
 
 
 if __name__ == "__main__":
