@@ -67,6 +67,9 @@ einfach öffnen oder bei laufendem Server <http://localhost:8000/grundriss>.
   Schlauchräume, Belichtung, Treppe nach DIN 18065.
 - **Baurecht aller 16 Bundesländer**: Abstandsflächen nach Landesbauordnung,
   GRZ/GFZ/Vollgeschosse, Straßen- und Nachbargrenzen.
+- **Assistent Schritt für Schritt**: Adresse → Bundesland und Bauordnung,
+  Flurstück, Bebauungsplan, Haushalt → Raumprogramm und Geschosszahl,
+  Entwurfsziel, Zusammenfassung.
 - **Entwurfsziel** „Schöne Architektur“ oder „Möglichst günstig“ mit
   Kostenregeln (Spannweiten, gebündelte Nassräume, kompakter Baukörper,
   Fenster nach Bedarf, Mauerwerksraster) und Grobkostenschätzung nach DIN 276.

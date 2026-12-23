@@ -3,6 +3,25 @@
 Eine einzige HTML-Datei, kein Build, keine Abhängigkeiten (pdf.js wird nur beim
 Laden eines PDF-Lageplans nachgeladen). Läuft auf Handy, Tablet und PC.
 
+## Schritt für Schritt (Assistent)
+
+Beim ersten Start (und über „Neues Projekt Schritt für Schritt“) führt ein
+Assistent durch das Projekt:
+
+1. **Grundstück** – Adresse eingeben. Das Bundesland wird erkannt (offline aus
+   der Postleitzahl, mit laufendem Server exakt über die amtliche Adresssuche),
+   damit gilt automatisch die richtige Landesbauordnung (z. B. § 6 HBO in
+   Hessen). Grenze: amtliches Flurstück zur Adresse (Server), Datei aus dem
+   Geoportal oder Breite × Tiefe.
+2. **Bebauungsplan** – GRZ, GFZ, Vollgeschosse, Baugrenze, Dach – oder kein
+   B-Plan (§ 34 BauGB).
+3. **Haushalt** – Haustyp, Erwachsene, Kinder, Homeoffice, Gast, Küche,
+   barrierefrei, Keller. Daraus entsteht das Raumprogramm (Richtwerte nach
+   DIN 18011); die Geschosszahl folgt aus Haustyp, B-Plan, Baufenster und GRZ,
+   die Geschosse werden flächengleich verteilt.
+4. **Entwurfsziel** – schöne Architektur oder möglichst günstig.
+5. **Zusammenfassung** – alle abgeleiteten Vorgaben, dann „Grundriss erzeugen“.
+
 ## Bedienung
 
 1. **Raumbuch** (Tab „Räume“): Vorlage wählen oder Räume einfügen (`Küche 12`,

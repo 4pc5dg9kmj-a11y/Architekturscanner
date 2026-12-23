@@ -92,6 +92,11 @@ ul.chk small{display:block;color:var(--mute);font-size:12px}
 #dlg .box{background:var(--bg);border-radius:12px;padding:18px;width:min(92vw,380px)}
 #dlg .box input{width:100%;margin:10px 0}
 #toast{position:fixed;left:50%;top:70px;transform:translateX(-50%);background:#14161a;color:#fff;padding:9px 16px;border-radius:10px;display:none;z-index:10;font-size:14px;max-width:90vw}
+#wiz{position:fixed;inset:0;background:#0007;display:none;align-items:center;justify-content:center;z-index:8}
+#wiz .box{background:var(--bg);border-radius:14px;width:min(96vw,580px);max-height:94dvh;overflow:auto;padding:20px 20px 16px;box-shadow:0 10px 40px #0005}
+#wiz .steps{display:flex;gap:6px}#wiz .steps span{flex:1;height:4px;border-radius:2px;background:var(--rule)}#wiz .steps span.on{background:var(--acc)}
+#wiz .chips{margin:8px 0}
+@media(max-width:600px){#wiz{align-items:stretch}#wiz .box{width:100vw;max-height:none;border-radius:0}#bWiz{font-size:13px;padding:6px 10px;min-height:36px}}
 kbd{font:12px Inter;border:1px solid var(--rule);border-radius:4px;padding:0 4px}
 @media(max-width:900px){
   #main{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}
@@ -112,6 +117,7 @@ kbd{font:12px Inter;border:1px solid var(--rule);border-radius:4px;padding:0 4px
 <header>
   <h1>Grundrissgenerator</h1>
   <span class="sub">Raumbuch eingeben, Räume verschieben – Flur, Zugang, Treppe und Abstandsflächen werden nach Regelwerk geplant.</span>
+  <button class="btn pri" id="bWiz" style="margin-left:auto">Neues Projekt Schritt für Schritt</button>
 </header>
 <div id="main">
   <div id="stage">
@@ -292,6 +298,7 @@ kbd{font:12px Inter;border:1px solid var(--rule);border-radius:4px;padding:0 4px
 </div>
 </div>
 <div id="dlg"><div class="box"><div id="dlgT"></div><textarea id="dlgA" hidden></textarea><input id="dlgI" type="text"><div class="row" style="justify-content:flex-end"><button class="btn" id="dlgC">Abbrechen</button><button class="btn pri" id="dlgO">OK</button></div></div></div>
+<div id="wiz" role="dialog" aria-modal="true" aria-label="Projekt-Assistent"><div class="box" id="wizBox"></div></div>
 <div id="toast"></div>
 
 <script>
@@ -872,7 +879,7 @@ function scoreFloor(f, lay, an, dm, below, b = S.b) {
   let p = designScore(f, lay, an, dm, below, b);
   for (const i of an.issues) {
     if (!i.soft && R().ziel === 'guenstig') p += 25; // Funktion geht vor Kosten
-    p += i.soft ? (i.k === 'eingang' ? 14 : 3) : ({ zugang: 30, licht: 18, breite: 10, prop: 6, treppe: 25, eingang: 25, flur: 0 }[i.k] ?? 5);
+    p += i.soft ? (i.k === 'eingang' ? 14 : i.k === 'nachbar' ? 7 : 3) : ({ zugang: 30, licht: 18, breite: 10, prop: 6, treppe: 25, eingang: 25, flur: 0 }[i.k] ?? 5);
     const ri = an.rooms[i.id], rm = roomById(i.id);
     if (i.k === 'breite' && ri && rm) p += (catRule(rm.cat).mw - Math.min(ri.nd.w, ri.nd.d)) * 12;
     if (i.k === 'prop' && ri && rm) p += (ri.ratio - catRule(rm.cat).mr) * 6;
@@ -1011,7 +1018,7 @@ function edgeAngles() {
 }
 
 /* ================= Ablauf ================= */
-function snap() { return JSON.stringify({ floors: S.floors, cur: S.cur, rooms: S.rooms, plans: S.plans, b: S.b, rules: S.rules, plot: S.plot, nextId }); }
+function snap() { return JSON.stringify({ floors: S.floors, cur: S.cur, rooms: S.rooms, plans: S.plans, b: S.b, rules: S.rules, plot: S.plot, project: S.project || null, nextId }); }
 function restore(js) { const o = JSON.parse(js); Object.assign(S, o); nextId = o.nextId || nextId; }
 function pushUndo() { undoS.push(snap()); if (undoS.length > 80) undoS.shift(); redoS.length = 0; }
 function undo() { if (!undoS.length) return; redoS.push(snap()); restore(undoS.pop()); commit(true); }
@@ -1533,16 +1540,22 @@ async function handleTap(w) {
     finishPlot(hits[0].pts.slice(), hits[0].label, hits[0]);
   }
 }
-function finishPlot(pts, label, src) {
-  if (pts.length < 3) return;
-  pushUndo();
+function adoptPlot(pts, src) {
   if (polyArea(pts) < 0) pts.reverse();
   S.plot.pts = pts; S.plot.man = pts.map(() => null); S.plot.kind = pts.map(() => 'nachbar'); S.plot.rw = pts.map(() => 0);
-  guessStreet(src);
-  setMode('normal'); bfCache = null;
+  guessStreet(src); bfCache = null;
   const bf = baufenster();
   if (bf.length) { const xs = bf.map(p => p[0]), ys = bf.map(p => p[1]); S.b.cx = (Math.min(...xs) + Math.max(...xs)) / 2; S.b.cy = (Math.min(...ys) + Math.max(...ys)) / 2; }
   orientToStreet();
+}
+function finishPlot(pts, label, src) {
+  if (pts.length < 3) return;
+  pushUndo();
+  setMode('normal'); adoptPlot(pts, src);
+  if (wizPick && PJ) { // aus dem Assistenten: Grundstück merken, zurück zum Assistenten
+    wizPick = false; PJ.plot = 'datei'; PJ.plotInfo = (label || 'Flurstück') + ', ' + fmt(Math.abs(polyArea(pts))) + ' m² – Straßenseite erkannt';
+    recompute(); commit(); fitView(); openWiz(0); return;
+  }
   recompute(); applyGen(generateAll());
   commit(); fitView(); toast((label ? (/^Gemarkung/.test(label) ? '' : 'Flurstück ') + label : 'Grundstück') + ' übernommen. Straßenseite prüfen: Kante antippen.');
   setPlotEdit(true);
@@ -2040,6 +2053,7 @@ function useGeo(rings, origin, srcName) {
   S.ctx.polys = polys;
   const parcels = polys.filter(p => p.kind !== 'gebaeude');
   if (parcels.length === 1) { finishPlot(parcels[0].pts.slice(), parcels[0].label, parcels[0]); return true; }
+  if (wizPick) closeWiz();
   fitView(polys.flatMap(p => p.pts)); setPlotEdit(false); setMode('pick'); save();
   toast(parcels.length + ' Flurstücke' + (srcName ? ' aus ' + srcName : '') + ' – gewünschtes antippen.');
   return true;
@@ -2180,7 +2194,7 @@ addEventListener('keydown', e => {
   if (e.target.matches('input,textarea,select')) return;
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
   else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); }
-  else if (e.key === 'Escape') { setMode('normal'); setPlotEdit(false); }
+  else if (e.key === 'Escape') { if ($('wiz').style.display === 'flex') closeWiz(); setMode('normal'); setPlotEdit(false); }
   else if ((e.key === 'Delete' || e.key === 'Backspace') && selRoom) { pushUndo(); const id = selRoom; S.rooms = S.rooms.filter(r => r.id !== id); S.rooms.forEach(r => { r.adj = r.adj.filter(a => a !== id); if (r.via === id) r.via = null; }); selRoom = null; commit(); }
 });
 
@@ -2193,10 +2207,221 @@ function renderStatus() {
   $('stCost').onclick = () => showTab('bau');
 }
 
+/* ================= Assistent: Schritt für Schritt vom Grundstück zum Grundriss ================= */
+/* Bundesland aus der Postleitzahl (Leitregionen, mit Ausnahmen an Landesgrenzen) */
+const PLZ2 = { '01': 'SN', '02': 'SN', '03': 'BB', '04': 'SN', '06': 'ST', '07': 'TH', '08': 'SN', '09': 'SN', '10': 'BE', '12': 'BE', '13': 'BE', '14': 'BB', '15': 'BB', '16': 'BB', '17': 'MV', '18': 'MV', '19': 'MV',
+  '20': 'HH', '21': 'NI', '22': 'HH', '23': 'SH', '24': 'SH', '25': 'SH', '26': 'NI', '27': 'NI', '28': 'HB', '29': 'NI', '30': 'NI', '31': 'NI', '32': 'NW', '33': 'NW', '34': 'HE', '35': 'HE', '36': 'HE', '37': 'NI', '38': 'NI', '39': 'ST',
+  '40': 'NW', '41': 'NW', '42': 'NW', '44': 'NW', '45': 'NW', '46': 'NW', '47': 'NW', '48': 'NW', '49': 'NI', '50': 'NW', '51': 'NW', '52': 'NW', '53': 'NW', '54': 'RP', '55': 'RP', '56': 'RP', '57': 'NW', '58': 'NW', '59': 'NW',
+  '60': 'HE', '61': 'HE', '63': 'HE', '64': 'HE', '65': 'HE', '66': 'SL', '67': 'RP', '68': 'BW', '69': 'BW', '70': 'BW', '71': 'BW', '72': 'BW', '73': 'BW', '74': 'BW', '75': 'BW', '76': 'BW', '77': 'BW', '78': 'BW', '79': 'BW',
+  '80': 'BY', '81': 'BY', '82': 'BY', '83': 'BY', '84': 'BY', '85': 'BY', '86': 'BY', '87': 'BY', '88': 'BW', '89': 'BW', '90': 'BY', '91': 'BY', '92': 'BY', '93': 'BY', '94': 'BY', '95': 'BY', '96': 'BY', '97': 'BY', '98': 'TH', '99': 'TH' };
+const PLZX = [[1941, 1998, 'BB'], [4600, 4639, 'TH'], [6556, 6578, 'TH'], [14000, 14199, 'BE'], [17268, 17291, 'BB'], [19307, 19357, 'BB'], [21000, 21149, 'HH'], [21450, 21529, 'SH'], [22844, 22999, 'SH'],
+  [23923, 23999, 'MV'], [27568, 27580, 'HB'], [28790, 28879, 'NI'], [34346, 34355, 'NI'], [34414, 34439, 'NW'], [36404, 36469, 'TH'], [37213, 37299, 'HE'], [37308, 37359, 'TH'], [37671, 37699, 'NW'],
+  [38486, 38489, 'ST'], [38820, 38899, 'ST'], [48455, 48531, 'NI'], [49477, 49509, 'NW'], [53424, 53579, 'RP'], [57518, 57648, 'RP'], [63739, 63939, 'BY'], [65558, 65629, 'RP'], [66482, 66509, 'RP'],
+  [66849, 66999, 'RP'], [68519, 68649, 'HE'], [69483, 69518, 'HE'], [88131, 88179, 'BY'], [89231, 89359, 'BY'], [89407, 89449, 'BY'], [96515, 96529, 'TH'], [97877, 97999, 'BW']];
+function landFromAddress(a) {
+  const m = String(a).match(/\b(\d{5})\b/);
+  if (m) { const n = +m[1], x = PLZX.find(([lo, hi]) => n >= lo && n <= hi); const l = x ? x[2] : PLZ2[m[1].slice(0, 2)]; if (l) return { land: l, src: 'erkannt aus PLZ ' + m[1] }; }
+  for (const [k, v] of Object.entries(LBO)) if (new RegExp('\\b' + v[0].split('-')[0], 'i').test(a)) return { land: k, src: 'erkannt aus der Ortsangabe' };
+  for (const [re, l] of [[/berlin/i, 'BE'], [/hamburg/i, 'HH'], [/bremen/i, 'HB'], [/münchen|nürnberg|augsburg/i, 'BY'], [/frankfurt am main|wiesbaden|kassel|darmstadt/i, 'HE'], [/köln|düsseldorf|dortmund|essen/i, 'NW'], [/stuttgart|karlsruhe|mannheim/i, 'BW'], [/hannover/i, 'NI'], [/dresden|leipzig/i, 'SN']])
+    if (re.test(a)) return { land: l, src: 'erkannt aus dem Ortsnamen' };
+  return null;
+}
+function defaultProject() {
+  return { addr: '', land: null, landSrc: '', plot: 'none', plotW: 20, plotD: 32, plotInfo: '', bplan: 'nein', typ: 'efh', adults: 2, kids: 2, office: 1, guest: false, kueche: 'offen', bf: false, keller: false, ziel: 'frei' };
+}
+/* Raumprogramm aus dem Haushalt (Richtwerte nach DIN 18011 und üblichen Wohnflächen) */
+function programFor(pj) {
+  const p = Math.max(1, pj.adults + pj.kids), r = [], one = pj.typ !== 'efh';
+  const add = (n, a, f) => r.push([n, Math.round(a * 2) / 2, f]);
+  add('Wohnen/Essen', clamp((pj.kueche === 'offen' ? 22 : 18) + 4 * p, 24, 52), 0);
+  add('Küche', pj.kueche === 'offen' ? 8 + 0.5 * p : 10 + p, 0);
+  add('Diele', clamp(5 + 0.7 * p, 5, 10), 0);
+  if (pj.typ !== 'wohnung' || p >= 4) add('Gäste-WC', pj.bf ? 4 : 2.5, 0);
+  add(pj.typ === 'wohnung' ? 'Abstellraum' : 'Hauswirtschaft', pj.typ === 'wohnung' ? 3 : (pj.keller ? 4 : 5 + 0.5 * p), 0);
+  const up = one ? 0 : 1, sleepF = pj.bf ? 0 : up;
+  if (pj.adults >= 2) add('Eltern', pj.bf ? 16 : 14, sleepF); else add('Schlafen', pj.bf ? 15 : 12, sleepF);
+  for (let i = 2; i < pj.adults; i++) add('Zimmer ' + (i - 1), 12, up);
+  for (let i = 1; i <= pj.kids; i++) add(pj.kids > 1 ? 'Kind ' + i : 'Kind', 12, up);
+  add('Bad', (pj.bf ? 9 : 7) + (p >= 4 ? 2 : 0), sleepF);
+  if (p >= 5) add('Duschbad', 5, up);
+  for (let i = 1; i <= pj.office; i++) add(pj.office > 1 ? 'Arbeiten ' + i : 'Arbeiten', 10, i === 1 ? 0 : up);
+  if (pj.guest) add('Gast', 11, 0);
+  if (!one) add('Abstellraum', 2.5, 1);
+  if (!one) for (let k = 0; k < 4; k++) { // Geschosse ausgleichen: flexible Räume (Gast, Arbeiten, Zimmer) verlegen
+    const sf = f => sum(r.filter(x => x[2] === f).map(x => x[1])), d = sf(0) - sf(1), from = d > 0 ? 0 : 1;
+    let best = null;
+    for (const c of r) if (c[2] === from && /^(Gast|Arbeiten|Zimmer)/.test(c[0])) { const g = Math.abs(d) - Math.abs(Math.abs(d) - 2 * c[1]); if (g > 1 && (!best || g > best.g)) best = { c, g }; }
+    if (!best) break; best.c[2] = 1 - from;
+  }
+  return r;
+}
+function floorsFor(pj, nuf) {
+  let n = pj.typ === 'efh' ? 2 : 1; const why = [n === 2 ? 'Einfamilienhaus zweigeschossig' : pj.typ === 'bung' ? 'Bungalow eingeschossig' : 'Wohnung auf einer Ebene'];
+  const vg = pj.bplan === 'ja' ? R().vgMax : null;
+  if (vg != null && n > vg) { n = vg; why.push('Bebauungsplan erlaubt ' + vg + ' Vollgeschoss' + (vg > 1 ? 'e' : '')); }
+  bfCache = null; const bfA = Math.abs(polyArea(baufenster())), pa = Math.abs(polyArea(S.plot.pts));
+  let fits = true;
+  for (;;) {
+    const foot = nuf * 1.35 / n + (n > 1 ? 5 : 0);
+    const big = (bfA && foot > bfA * 0.85) || (R().grzMax != null && pa && foot > R().grzMax * pa);
+    if (!big) break;
+    if (pj.typ === 'wohnung' || n >= (vg ?? 3)) { fits = false; break; }
+    n++; why.push('Grundfläche passt sonst nicht ins Baufenster' + (R().grzMax != null ? ' / unter die GRZ' : '') + ' → ' + n + ' Geschosse');
+  }
+  return { n, why, fits };
+}
+let PJ = null, wizStep = 0, wizPick = false;
+const WIZ = ['Grundstück', 'Bebauungsplan', 'Haushalt', 'Entwurfsziel', 'Zusammenfassung'];
+function openWiz(step) { PJ = PJ || S.project || defaultProject(); if (step != null) wizStep = step; $('wiz').style.display = 'flex'; renderWiz(); }
+function closeWiz() { $('wiz').style.display = 'none'; }
+function wizLandNote() {
+  if (!PJ.land) return '<p class="note">Bundesland noch nicht erkannt – Adresse mit Postleitzahl eingeben oder unten wählen.</p>';
+  const l = LBO[PJ.land];
+  return `<div class="card"><b>${esc(l[0])}</b> <span class="note">(${esc(PJ.landSrc || 'von dir gewählt')})</span><br>
+    Es gilt die Landesbauordnung: <b>${esc(l[3])}</b> – Abstandsfläche ${fmt(l[1], 2)} H, mindestens ${fmt(l[2], 1)} m.
+    <label class="f"><span>Bundesland korrigieren</span><select data-w="land">${Object.entries(LBO).map(([k, v]) => `<option value="${k}" ${k === PJ.land ? 'selected' : ''}>${v[0]}</option>`).join('')}</select></label></div>`;
+}
+function wizBody() {
+  const pj = PJ, ch = (key, v, t) => `<button class="chip ${pj[key] === v ? 'on' : ''}" data-wc="${key}" data-v="${v}">${t}</button>`;
+  const numIn = (key, label, min, max) => `<label class="f"><span>${label}</span><input type="number" data-w="${key}" min="${min}" max="${max}" step="1" value="${pj[key]}"></label>`;
+  if (wizStep === 0) return `<p class="note">Wo soll gebaut werden? Aus der Adresse ergeben sich Bundesland, Bauordnung und – mit laufendem Server – das amtliche Flurstück.</p>
+    <div class="row"><input type="search" data-w="addr" id="wAddr" value="${esc(pj.addr)}" placeholder="Straße Nr., PLZ Ort" style="flex:1"><button class="btn pri" id="wFind">Übernehmen</button></div>
+    <div id="wLand">${wizLandNote()}</div>
+    <p class="note" style="margin-top:14px"><b>Grundstücksgrenze</b> ${pj.plotInfo ? '– ' + esc(pj.plotInfo) : ''}</p>
+    <div class="chips">${hasServer ? ch('plot', 'live', 'Amtliches Flurstück zur Adresse') : ''}${ch('plot', 'datei', 'Datei aus dem Geoportal')}${ch('plot', 'mass', 'Maße eingeben')}${ch('plot', 'none', 'Später festlegen')}</div>
+    ${pj.plot === 'mass' ? `<div class="row"><label class="f"><span>Breite an der Straße (m)</span><input type="number" data-w="plotW" min="6" step="0.5" value="${pj.plotW}"></label><label class="f"><span>Tiefe (m)</span><input type="number" data-w="plotD" min="6" step="0.5" value="${pj.plotD}"></label></div>` : ''}
+    ${pj.plot === 'datei' ? `<p class="note">Im Geoportal${pj.land ? ' ' + esc(LBO[pj.land][0]) + ' (<a href="' + PORTAL[pj.land] + '" target="_blank" rel="noopener">' + esc(PORTAL[pj.land].replace('https://', '')) + '</a>)' : ''} das Flurstück suchen und exportieren (GeoJSON, GML, DXF, KML).</p><div class="row"><button class="btn" id="wFile">Datei wählen …</button></div>` : ''}
+    ${pj.plot === 'live' ? `<div class="row"><button class="btn" id="wLive">Flurstück abrufen</button></div>` : ''}`;
+  if (wizStep === 1) {
+    const r = R();
+    return `<p class="note">Gibt es für das Grundstück einen Bebauungsplan? Er steht im Geoportal oder ist bei der Gemeinde erhältlich.</p>
+    <div class="chips">${ch('bplan', 'ja', 'Ja, Bebauungsplan')}${ch('bplan', 'nein', 'Nein (Innenbereich, § 34 BauGB)')}${ch('bplan', 'unbekannt', 'Weiß ich nicht')}</div>
+    ${pj.bplan === 'ja' ? `<label class="f"><span>GRZ (Grundflächenzahl)</span><input type="number" data-r="grzMax" step="0.05" min="0" max="1" value="${r.grzMax ?? ''}" placeholder="z. B. 0,4"></label>
+      <label class="f"><span>GFZ (Geschossflächenzahl)</span><input type="number" data-r="gfzMax" step="0.1" min="0" max="5" value="${r.gfzMax ?? ''}" placeholder="z. B. 0,8"></label>
+      <label class="f"><span>Vollgeschosse max.</span><input type="number" data-r="vgMax" step="1" min="1" max="10" value="${r.vgMax ?? ''}" placeholder="z. B. 2"></label>
+      <label class="f"><span>Baugrenze: Abstand zur Straße (m)</span><input type="number" data-r="streetMin" step="0.5" min="0" value="${r.streetMin}"></label>
+      <label class="f"><span>Dachform</span><select data-r="roof">${[['sattel', 'Satteldach'], ['flach', 'Flachdach'], ['pult', 'Pultdach'], ['walm', 'Walmdach']].map(([v, t]) => `<option value="${v}" ${r.roof === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+      <label class="f"><span>Dachneigung (°)</span><input type="number" data-r="pitch" step="1" min="5" max="75" value="${r.pitch}"></label>`
+      : `<p class="note">Ohne Bebauungsplan muss sich das Haus in die Umgebung einfügen (§ 34 BauGB). Geplant wird mit den Abstandsflächen der ${pj.land ? esc(LBO[pj.land][3]) : 'Landesbauordnung'} und ${fmt(r.streetMin, 1)} m Abstand zur Straße.</p>`}`;
+  }
+  if (wizStep === 2) {
+    const prog = programFor(pj), nuf = sum(prog.map(x => x[1])), fl = floorsFor(pj, nuf), fn = fl.n > 1 ? ['EG', 'OG', 'DG'] : ['EG'];
+    return `<div class="chips">${ch('typ', 'efh', 'Einfamilienhaus')}${ch('typ', 'bung', 'Bungalow')}${ch('typ', 'wohnung', 'Wohnung')}</div>
+    ${numIn('adults', 'Erwachsene', 1, 6)}${numIn('kids', 'Kinder', 0, 6)}${numIn('office', 'Homeoffice-Arbeitsplätze', 0, 3)}
+    <label class="f"><span>Gästezimmer</span><input type="checkbox" data-w="guest" ${pj.guest ? 'checked' : ''}></label>
+    <label class="f"><span>Barrierefrei (Schlafen und Bad im Erdgeschoss)</span><input type="checkbox" data-w="bf" ${pj.bf ? 'checked' : ''}></label>
+    <label class="f"><span>Keller</span><input type="checkbox" data-w="keller" ${pj.keller ? 'checked' : ''}></label>
+    <div class="chips">${ch('kueche', 'offen', 'Offene Küche')}${ch('kueche', 'separat', 'Separate Küche')}</div>
+    <div class="card"><b>Raumprogramm · ${fmt(nuf)} m² Nutzfläche · ${fl.n} Geschoss${fl.n > 1 ? 'e' : ''}</b>
+      <p class="note">${esc(fl.why.join(' · '))}${fl.fits ? '' : ' – <b class="bad">passt voraussichtlich nicht ins Baufenster</b>'}</p>
+      <table style="font-size:13px">${prog.map(([n, a, f]) => `<tr><td>${esc(n)}</td><td style="text-align:right">${fmt(a)} m²</td><td style="text-align:right;color:var(--mute)">${fn[Math.min(f, fn.length - 1)]}</td></tr>`).join('')}</table>
+      <p class="note">Flur und Treppe kommen automatisch dazu. Jeder Raum lässt sich später im Tab „Räume“ ändern.</p></div>`;
+  }
+  if (wizStep === 3) return `<div class="chips" style="flex-direction:column;align-items:stretch">
+    <button class="chip ${pj.ziel === 'frei' ? 'on' : ''}" data-wc="ziel" data-v="frei" style="text-align:left;padding:10px 14px"><b>Schöne Architektur – frei gestalten</b><br><small>Große Fenster, Wohnen über Eck zu Garten und Sonne, großzügige Räume</small></button>
+    <button class="chip ${pj.ziel === 'guenstig' ? 'on' : ''}" data-wc="ziel" data-v="guenstig" style="text-align:left;padding:10px 14px"><b>Möglichst günstig bauen</b><br><small>Einfache Statik, Nassräume an einem Strang, kompakt, Fenster nach Bedarf</small></button></div>
+    ${pj.bplan !== 'ja' ? `<label class="f"><span>Dachform</span><select data-r="roof">${[['sattel', 'Satteldach'], ['flach', 'Flachdach'], ['pult', 'Pultdach'], ['walm', 'Walmdach']].map(([v, t]) => `<option value="${v}" ${R().roof === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>` : ''}`;
+  const prog = programFor(pj), nuf = sum(prog.map(x => x[1])), fl = floorsFor(pj, nuf), l = pj.land ? LBO[pj.land] : null, r = R();
+  bfCache = null; const pa = Math.abs(polyArea(S.plot.pts)), bfA = Math.abs(polyArea(baufenster()));
+  const li = [
+    ['Grundstück', (pj.addr ? pj.addr + ' · ' : '') + (pj.plot === 'none' ? 'Beispielgrundstück – später festlegen' : fmt(pa) + ' m²' + (pj.plotInfo ? ' (' + pj.plotInfo + ')' : ''))],
+    ['Baurecht', l ? l[0] + ', ' + l[3] + ' – Abstandsfläche ' + fmt(l[1], 2) + ' H, mind. ' + fmt(l[2], 1) + ' m' : 'Bundesland fehlt'],
+    ['Bebauungsplan', pj.bplan === 'ja' ? ['GRZ ' + (r.grzMax ?? '–'), 'GFZ ' + (r.gfzMax ?? '–'), (r.vgMax ?? '–') + ' Vollgeschosse', 'Baugrenze ' + fmt(r.streetMin, 1) + ' m'].join(' · ') : 'keiner – § 34 BauGB'],
+    ['Baufenster', pj.plot === 'none' ? '–' : fmt(bfA) + ' m² nach Abzug der Abstände'],
+    ['Raumprogramm', prog.length + ' Räume, ' + fmt(nuf) + ' m² + Flur und Treppe'],
+    ['Geschosse', fl.n + ' (' + fl.why.join(', ') + ')'],
+    ['Dach', { sattel: 'Satteldach', flach: 'Flachdach', pult: 'Pultdach', walm: 'Walmdach' }[r.roof] + (r.roof !== 'flach' ? ' ' + r.pitch + '°' : '')],
+    ['Ausstattung', [pj.keller ? 'mit Keller' : 'ohne Keller (Bodenplatte)', pj.bf ? 'barrierefrei' : '', pj.kueche === 'offen' ? 'offene Küche' : 'separate Küche'].filter(Boolean).join(', ')],
+    ['Entwurfsziel', pj.ziel === 'guenstig' ? 'Möglichst günstig bauen' : 'Schöne Architektur – frei gestalten']
+  ];
+  return `<p class="note">Diese Angaben fließen in den Grundriss ein. Alles lässt sich danach in den Tabs ändern.</p>
+    <table style="font-size:14px">${li.map(([k, v]) => `<tr><td style="padding:5px 10px 5px 0;color:var(--mute);vertical-align:top;white-space:nowrap">${k}</td><td style="padding:5px 0">${esc(v)}</td></tr>`).join('')}</table>`;
+}
+function renderWiz() {
+  $('wizBox').innerHTML = `<div class="steps">${WIZ.map((_, i) => `<span class="${i <= wizStep ? 'on' : ''}"></span>`).join('')}</div>
+    <h2 style="margin-top:14px">${wizStep + 1} · ${WIZ[wizStep]}</h2>${wizBody()}
+    <div class="row" style="justify-content:space-between;margin-top:16px">
+      <button class="btn" id="wBack">${wizStep ? 'Zurück' : 'Abbrechen'}</button>
+      <button class="btn pri" id="wNext">${wizStep === WIZ.length - 1 ? 'Grundriss erzeugen' : 'Weiter'}</button></div>`;
+}
+function wizAddr() {
+  const a = PJ.addr.trim(); if (!a) return;
+  const d = landFromAddress(a); if (d) { PJ.land = d.land; PJ.landSrc = d.src; R().land = d.land; } renderWiz();
+}
+function wizApplyPlot() {
+  if (PJ.plot === 'mass') {
+    const w = Math.max(6, PJ.plotW), d = Math.max(6, PJ.plotD), pts = [[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]];
+    S.ctx.polys = []; S.plot = { pts, man: [null, null, null, null], kind: ['strasse', 'nachbar', 'nachbar', 'nachbar'], rw: [10, 0, 0, 0] };
+    PJ.plotInfo = fmt(w, 1) + ' × ' + fmt(d, 1) + ' m, Straße an der Breitseite'; bfCache = null;
+  }
+}
+async function wizLive() {
+  if (!PJ.addr.trim()) { toast('Bitte zuerst die Adresse eingeben.'); return; }
+  PJ.plotInfo = 'wird abgerufen …'; renderWiz();
+  try {
+    const r = await fetch('api/geo/flurstuecke?q=' + encodeURIComponent(PJ.addr) + '&land=' + (PJ.land || R().land)), j = await r.json();
+    if (!r.ok || j.error) throw new Error(j.error || r.statusText);
+    if (j.land && LBO[j.land]) { PJ.land = j.land; PJ.landSrc = 'erkannt über die amtliche Adresssuche'; R().land = j.land; }
+    const polys = toLocal(parseGeo(j.gml, '').rings, j.origin); S.ctx.polys = polys;
+    const hit = polys.filter(p => p.kind !== 'gebaeude' && inPoly(0, 0, p.pts)).sort((a, b) => Math.abs(polyArea(a.pts)) - Math.abs(polyArea(b.pts)))[0];
+    if (!hit) throw new Error('kein Flurstück an der Adresse gefunden');
+    adoptPlot(hit.pts.slice(), hit); PJ.plotInfo = (hit.label || 'Flurstück') + ', ' + fmt(Math.abs(polyArea(hit.pts))) + ' m² – Straßenseite erkannt';
+  } catch (err) { PJ.plotInfo = 'Abruf fehlgeschlagen: ' + (err.message || err); }
+  renderWiz();
+}
+function wizFinish() {
+  const pj = PJ; wizApplyPlot();
+  const prog = programFor(pj), nuf = sum(prog.map(x => x[1])), fl = floorsFor(pj, nuf);
+  pushUndo();
+  Object.assign(R(), { land: pj.land || R().land, gart: pj.typ === 'wohnung' ? 'mfh' : 'efh', bf: pj.bf, keller: pj.keller, ziel: pj.ziel });
+  if (pj.bplan !== 'ja') Object.assign(R(), { grzMax: null, gfzMax: null, vgMax: null });
+  if (pj.bf) { R().flurW = Math.max(R().flurW, 1.2); R().doorW = Math.max(R().doorW, 0.9); }
+  S.floors = ['EG', 'OG', 'DG', '2.OG'].slice(0, fl.n); S.cur = 0; S.plans = {}; disp = {};
+  S.rooms = prog.map(([n, a, f]) => mkRoom(n, a, Math.min(f, fl.n - 1)));
+  const w = S.rooms.find(r => r.cat === 'wohnen'), k = S.rooms.find(r => r.cat === 'kochen');
+  if (w && k && w.floor === k.floor) { w.adj.push(k.id); k.adj.push(w.id); }
+  S.b.type = 'zweibund'; S.b.mode = 'auto'; S.project = clone(pj);
+  bfCache = null;
+  const bf = baufenster(); if (bf.length) { const xs = bf.map(p => p[0]), ys = bf.map(p => p[1]); S.b.cx = (Math.min(...xs) + Math.max(...xs)) / 2; S.b.cy = (Math.min(...ys) + Math.max(...ys)) / 2; }
+  orientToStreet(); recompute(); applyGen(generateAll()); commit(); fitView(); closeWiz(); selRoom = null;
+  toast('Grundriss erzeugt – ' + LBO[R().land][0] + ', ' + S.rooms.length + ' Räume, ' + fl.n + ' Geschoss' + (fl.n > 1 ? 'e' : ''));
+}
+$('wizBox').addEventListener('input', e => {
+  const t = e.target, k = t.dataset.w, rk = t.dataset.r;
+  if (k) {
+    PJ[k] = t.type === 'checkbox' ? t.checked : t.type === 'number' ? Math.max(+t.min || 0, num(t.value)) : t.value;
+    if (k === 'land') { PJ.landSrc = 'von dir gewählt'; R().land = t.value; $('wLand').innerHTML = wizLandNote(); }
+    if (k === 'addr') return;
+    if (['plotW', 'plotD'].includes(k)) return;
+    if (t.type === 'checkbox' || t.tagName === 'SELECT') renderWiz();
+  }
+  if (rk) { R()[rk] = t.type === 'number' ? (['grzMax', 'gfzMax', 'vgMax'].includes(rk) ? numOrNull(t.value) : num(t.value)) : t.value; bfCache = null; }
+});
+$('wizBox').addEventListener('change', e => {
+  const t = e.target;
+  if (t.dataset.w === 'addr') wizAddr();
+  else if (t.dataset.w && t.type === 'number' && wizStep === 2) renderWiz();
+});
+$('wizBox').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'wAddr') { PJ.addr = e.target.value; wizAddr(); } });
+$('wizBox').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.wc) { PJ[b.dataset.wc] = b.dataset.v; if (b.dataset.wc === 'plot' && b.dataset.v === 'live') { wizLive(); return; } renderWiz(); return; }
+  if (b.id === 'wFind') { PJ.addr = $('wAddr').value; wizAddr(); if (PJ.plot === 'live') wizLive(); }
+  if (b.id === 'wLive') wizLive();
+  if (b.id === 'wFile') { wizPick = true; $('fileGeo').click(); }
+  if (b.id === 'wBack') { if (!wizStep) closeWiz(); else { wizStep--; renderWiz(); } }
+  if (b.id === 'wNext') {
+    if (wizStep === 0) { PJ.addr = $('wAddr').value || PJ.addr; if (!PJ.land) { const d = landFromAddress(PJ.addr); if (d) { PJ.land = d.land; PJ.landSrc = d.src; R().land = d.land; } } if (!PJ.land) { toast('Bitte Bundesland wählen oder Adresse mit PLZ eingeben.'); renderWiz(); return; } wizApplyPlot(); }
+    if (wizStep === WIZ.length - 1) { wizFinish(); return; }
+    wizStep++; renderWiz();
+  }
+});
+$('bWiz').onclick = () => { PJ = clone(S.project || defaultProject()); openWiz(0); };
+
 /* ================= Start ================= */
 function loadObj(o) {
   S = defaultState(); disp = {};
-  Object.assign(S, { floors: o.floors, cur: o.cur || 0, rooms: o.rooms.filter(r => !isCircName(r.name)), plans: o.plans || {}, b: { ...S.b, ...o.b }, rules: { ...S.rules, ...(o.rules || {}) }, plot: { ...S.plot, ...(o.plot || {}) }, ctx: o.ctx || { polys: [] }, bg: o.bg || null });
+  Object.assign(S, { floors: o.floors, cur: o.cur || 0, rooms: o.rooms.filter(r => !isCircName(r.name)), plans: o.plans || {}, b: { ...S.b, ...o.b }, rules: { ...S.rules, ...(o.rules || {}) }, plot: { ...S.plot, ...(o.plot || {}) }, ctx: o.ctx || { polys: [] }, bg: o.bg || null, project: o.project || null });
   S.rooms.forEach(r => { r.adj = r.adj || []; r.via = r.via ?? null; if (!CATS[r.cat]) r.cat = guessCat(r.name); });
   const n = S.plot.pts.length; for (const k of ['man', 'kind', 'rw']) if (!Array.isArray(S.plot[k]) || S.plot[k].length !== n) S.plot[k] = S.plot.pts.map(() => k === 'kind' ? 'nachbar' : k === 'rw' ? 0 : null);
   if (S.cur >= S.floors.length) S.cur = 0;
@@ -2213,7 +2438,7 @@ function start(hotData) {
   resize(); recompute();
   if (needGen) applyGen(generateAll());
   commit(!needGen);
-  fitView(); checkServer();
+  fitView(); checkServer().then(() => { if (!(o && o.rooms)) openWiz(0); });
   window.claude?.hot?.snapshot?.(() => ({ ...JSON.parse(snap()), ctx: S.ctx }));
 }
 new ResizeObserver(() => { const had = W; resize(); if (!had && S) fitView(); }).observe($('stage'));
