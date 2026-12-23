@@ -67,6 +67,10 @@ einfach öffnen oder bei laufendem Server <http://localhost:8000/grundriss>.
   Schlauchräume, Belichtung, Treppe nach DIN 18065.
 - **Baurecht aller 16 Bundesländer**: Abstandsflächen nach Landesbauordnung,
   GRZ/GFZ/Vollgeschosse, Straßen- und Nachbargrenzen.
+- **Fenster nach Richtlinien** (1/8, Tageslichtquotient, Raumtiefe, Rettungsweg)
+  im Stil modern, klassisch oder Bungalow.
+- **Gelände und 3D**: Hangneigung (automatisch aus Geländemodell), Hanggeschoss,
+  Vollgeschoss- und Wohnflächenregeln je Bundesland, 3D-Ansicht; als App installierbar.
 - **Assistent Schritt für Schritt**: Adresse → Bundesland und Bauordnung,
   Flurstück, Bebauungsplan, Haushalt → Raumprogramm und Geschosszahl,
   Entwurfsziel, Zusammenfassung.

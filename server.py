@@ -75,6 +75,7 @@ async def index():
 
 
 @app.get("/grundriss")
+@app.get("/grundriss/")
 async def grundriss():
     return FileResponse(ROOT / "grundriss" / "index.html")
 
@@ -93,6 +94,32 @@ def geo_flurstuecke(q: str, land: str | None = None):
         return flurstuecke(q, land)
     except Exception as exc:
         return JSONResponse({"error": str(exc)}, status_code=502)
+
+
+@app.get("/api/geo/gelaende")
+def geo_gelaende(q: str):
+    """Geländeraster und Hangneigung an einer Adresse (freies Geländemodell)."""
+    from scanner.geo import gelaende_adresse
+
+    try:
+        return gelaende_adresse(q)
+    except Exception as exc:
+        return JSONResponse({"error": str(exc)}, status_code=502)
+
+
+@app.get("/grundriss/manifest.webmanifest")
+async def grundriss_manifest():
+    return FileResponse(ROOT / "grundriss" / "manifest.webmanifest", media_type="application/manifest+json")
+
+
+@app.get("/grundriss/sw.js")
+async def grundriss_sw():
+    return FileResponse(ROOT / "grundriss" / "sw.js", media_type="text/javascript", headers={"Service-Worker-Allowed": "/"})
+
+
+@app.get("/grundriss/icon.svg")
+async def grundriss_icon():
+    return FileResponse(ROOT / "grundriss" / "icon.svg", media_type="image/svg+xml")
 
 
 app.mount("/static",StaticFiles(directory=ROOT / "static"), name="static")

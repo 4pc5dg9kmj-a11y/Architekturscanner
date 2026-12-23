@@ -22,6 +22,67 @@ Assistent durch das Projekt:
 4. **Entwurfsziel** – schöne Architektur oder möglichst günstig.
 5. **Zusammenfassung** – alle abgeleiteten Vorgaben, dann „Grundriss erzeugen“.
 
+## Fenster nach Richtlinien
+
+Fenster werden je Raum automatisch bemessen und angeordnet:
+
+- **Fensterfläche ≥ 1/8** der Netto-Grundfläche (Landesbauordnungen, Rohbaumaß).
+- **Tageslichtquotient** je Nutzung (Richtwerte: Wohnen, Küche, Kind, Arbeiten
+  1,5 %, Schlafen 1,0 %), berechnet aus Fensterfläche, Raumoberflächen und
+  Verglasungsanteil.
+- **Raumtiefe ≤ 2,5 × Sturzhöhe** bei einseitiger Belichtung, sonst Hinweis.
+- **2. Rettungsweg**: in jedem nicht ebenerdigen Geschoss ein Fenster mit
+  lichter Öffnung ≥ 0,90 × 1,20 m und Brüstung ≤ 1,20 m.
+- Hinweise zu Absturzsicherung (Brüstung < 0,80 m im OG) und sommerlichem
+  Wärmeschutz (viel Glas nach Süd/West, DIN 4108-2).
+- Erdreich: liegt eine Außenwand im Hang, sitzen Fenster über der
+  Geländeoberkante (Oberlicht) oder entfallen; Fenstertüren nur auf
+  Geländeniveau. Im Dachgeschoss werden Traufseiten zu Dachflächenfenstern.
+
+Stil (Tab „Gebäude“ oder Assistent):
+
+| Stil | Anordnung |
+|---|---|
+| Modern | Bandfenster und bodentiefe Verglasung, einheitliche Sturzlinie bis unter die Decke, Wohnen über Eck |
+| Klassisch | stehende Einzelfenster in Standardgrößen, symmetrisch, Fenstertür zum Garten |
+| Bungalow | liegende Formate, breite Terrassen-Schiebetür, horizontale Betonung |
+
+## Gelände, Hanggeschoss und Vollgeschosse
+
+- **Hangneigung** und Gefällerichtung im Tab „Lage“ oder im Assistenten. Mit
+  laufendem Server kommen sie automatisch aus einem freien Geländemodell (AWS
+  Terrain Tiles, SRTM/EU-DEM, ca. 30 m Raster – für Neigung geeignet, nicht für
+  Höhenkoten; dafür das DGM1 des Landes bzw. den Vermesser nutzen).
+- **Höhenlage**: Höhen relativ zum mittleren Gelände am Gebäude. Der
+  EG-Fußboden wird automatisch gesetzt – mit Hanggeschoss so hoch wie möglich,
+  ohne dass das Untergeschoss zum Vollgeschoss wird. Manuell überschreibbar.
+- **Vollgeschoss nach Landesrecht** (vereinfacht): Deckenoberkante im Mittel
+  mehr als 1,40 m über Gelände (Bayern 1,20 m, NRW 1,60 m); Dachgeschoss ist
+  Vollgeschoss, wenn es auf mehr als 2/3 der Fläche 2,30 m hoch ist (BW, NRW
+  3/4; Niedersachsen 1/2 bei 2,20 m). Geprüft werden Vollgeschosse statt
+  Geschosse gegen den Bebauungsplan; die GFZ zählt nur Vollgeschosse
+  (§ 20 BauNVO).
+- **Wohnfläche nach WoFlV**: Dachschrägen < 1 m nicht, 1–2 m zur Hälfte;
+  Kellerräume als Zubehör nicht. Der Tab „Regeln“ zeigt, wie viel Wohnfläche
+  in Geschossen liegt, die nicht als Vollgeschoss zählen.
+- Aufenthaltsräume im UG brauchen die lichte Mindesthöhe (2,40 m, BW 2,30 m)
+  und Fenster über Gelände; Hinweis, wenn der Hauseingang eine Außentreppe
+  braucht.
+
+## 3D-Ansicht
+
+Knopf „3D“: Gelände mit Höhenlinien, Grundstück und Baufenster, das Gebäude
+mit allen Geschossen, Fenstern, Haustür und Dach (Sattel, Walm, Pult, Flach),
+Nachbargebäude aus ALKIS halbtransparent. Ziehen dreht, zwei Finger oder
+Mausrad zoomen. Eigener Software-Renderer – läuft ohne Bibliothek, auch offline.
+
+## App und Website
+
+Über den Server (`/grundriss/`) ist der Generator eine installierbare Web-App
+(PWA: Manifest, Service Worker, Icon) – „Als App installieren“ erscheint im
+Kopf, danach startet er im eigenen Fenster und funktioniert offline (Geodaten
+brauchen Verbindung). Layout für Handy (Touch, Safe Areas), Tablet und Desktop.
+
 ## Bedienung
 
 1. **Raumbuch** (Tab „Räume“): Vorlage wählen oder Räume einfügen (`Küche 12`,

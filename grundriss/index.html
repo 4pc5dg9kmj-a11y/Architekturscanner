@@ -2,7 +2,12 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b5d63">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Grundriss">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title>Grundrissgenerator</title>
 <meta name="claude:search" content="Interaktiver Grundrissgenerator: Aus einem Raumbuch entsteht automatisch ein Grundriss mit Flur, Hauseingang, Treppe, Türen und Fenstern; Räume greift und verschiebt man per Finger oder Maus, und der Plan ordnet sich regelkonform neu. Ein Regelwerk prüft Zugang, Mindestbreiten, Proportionen, Belichtung und Flurbreiten, und Abstandsflächen werden nach der Landesbauordnung des gewählten Bundeslands berechnet. Flurstücke lassen sich als GeoJSON, ALKIS-GML, DXF oder KML aus Geoportalen importieren; das Gebäude bleibt immer im Baufenster. Wirkt wie ein schlankes CAD- oder Space-Planning-Werkzeug mit hellem Zeichenblatt.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -19,12 +24,12 @@ body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Inter,system-
 button,input,select,textarea{font:inherit;color:inherit}
 a{color:var(--acc)}
 #app{display:grid;grid-template-rows:auto 1fr;height:100dvh}
-header{display:flex;align-items:center;gap:12px;padding:8px 14px;border-bottom:1px solid var(--rule);flex-wrap:wrap}
+header{display:flex;align-items:center;gap:12px;padding:8px 14px;border-bottom:1px solid var(--rule);flex-wrap:nowrap}
 header h1{font:400 24px/1.05 "Libre Caslon Text",Georgia,serif;margin:0}
-header .sub{color:var(--mute);font-size:13px}
+header .sub{color:var(--mute);font-size:13px;flex:1 1 120px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}header .btn{white-space:nowrap}
 #main{display:grid;grid-template-columns:minmax(0,1fr) 400px;min-height:0}
 #stage{position:relative;min-height:0;background:#f4f2ec;overflow:hidden}
-#cv{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
+#cv,#c3{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}#c3{background:#dfe7ea;cursor:grab}#c3[hidden]{display:none}#b3d.on{background:var(--acc);color:#fff}
 #tools{position:absolute;left:10px;top:10px;right:10px;display:flex;gap:6px;flex-wrap:wrap;pointer-events:none}
 #tools>*{pointer-events:auto}
 .seg{display:flex;background:#fff;border:1px solid #cfd4d6;border-radius:10px;overflow:hidden;box-shadow:0 1px 3px #0001}
@@ -37,7 +42,7 @@ header .sub{color:var(--mute);font-size:13px}
 #status{position:absolute;left:0;right:0;bottom:0;display:flex;gap:6px 16px;flex-wrap:wrap;padding:8px 12px;background:#ffffffe8;border-top:1px solid #dfe3e6;font-size:13px;color:#14161a}
 #status b{font-weight:600}
 #status .bad{color:#c0392b;font-weight:600;cursor:pointer}
-#status .good{color:#0b5d63;font-weight:600}
+#status .good,.card .good{color:#0b5d63;font-weight:600}
 aside{border-left:1px solid var(--rule);background:var(--panel);display:grid;grid-template-rows:auto 1fr;min-height:0}
 #tabs{display:flex;border-bottom:1px solid var(--rule)}
 #tabs button{flex:1;border:0;background:none;padding:12px 2px;min-height:46px;cursor:pointer;color:var(--mute);border-bottom:2px solid transparent;font-weight:500;font-size:14px}
@@ -97,6 +102,10 @@ ul.chk small{display:block;color:var(--mute);font-size:12px}
 #wiz .steps{display:flex;gap:6px}#wiz .steps span{flex:1;height:4px;border-radius:2px;background:var(--rule)}#wiz .steps span.on{background:var(--acc)}
 #wiz .chips{margin:8px 0}
 @media(max-width:600px){#wiz{align-items:stretch}#wiz .box{width:100vw;max-height:none;border-radius:0}#bWiz{font-size:13px;padding:6px 10px;min-height:36px}}
+#bWiz{margin-left:auto}#bInstall:not([hidden])+#bWiz{margin-left:0}
+header{padding-top:max(10px,env(safe-area-inset-top));padding-left:max(14px,env(safe-area-inset-left));padding-right:max(14px,env(safe-area-inset-right))}
+#app{padding-bottom:env(safe-area-inset-bottom)}
+@media (display-mode: standalone){header .sub{display:none}}
 kbd{font:12px Inter;border:1px solid var(--rule);border-radius:4px;padding:0 4px}
 @media(max-width:900px){
   #main{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}
@@ -105,7 +114,7 @@ kbd{font:12px Inter;border:1px solid var(--rule);border-radius:4px;padding:0 4px
   aside.min .pane{display:none}
   #sheetToggle{display:block;flex:0 0 40px}
   #tabs button{font-size:13px}
-  header{padding:6px 10px}header .sub{display:none}header h1{font-size:20px}
+  header{padding:max(6px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) 6px max(10px,env(safe-area-inset-left));gap:8px}header .sub{display:none}header h1{font-size:20px}.hide-s{display:none}
   #status{font-size:12px;gap:4px 10px;padding:6px 10px}
   #hint{bottom:56px}
 }
@@ -117,11 +126,13 @@ kbd{font:12px Inter;border:1px solid var(--rule);border-radius:4px;padding:0 4px
 <header>
   <h1>Grundrissgenerator</h1>
   <span class="sub">Raumbuch eingeben, Räume verschieben – Flur, Zugang, Treppe und Abstandsflächen werden nach Regelwerk geplant.</span>
-  <button class="btn pri" id="bWiz" style="margin-left:auto">Neues Projekt Schritt für Schritt</button>
+  <button class="btn" id="bInstall" hidden style="margin-left:auto"><span class="hide-s">Als&nbsp;</span>App<span class="hide-s">&nbsp;installieren</span></button>
+  <button class="btn pri" id="bWiz">Neues&nbsp;Projekt<span class="hide-s">&nbsp;Schritt&nbsp;für&nbsp;Schritt</span></button>
 </header>
 <div id="main">
   <div id="stage">
     <canvas id="cv" aria-label="Grundriss-Zeichenfläche"></canvas>
+    <canvas id="c3" aria-label="3D-Ansicht" hidden></canvas>
     <div id="tools">
       <div class="seg" id="floorTabs"></div>
       <div class="seg">
@@ -135,6 +146,7 @@ kbd{font:12px Inter;border:1px solid var(--rule);border-radius:4px;padding:0 4px
       <div class="seg">
         <button id="bPlotEdit" title="Grundstücksecken verschieben, Kanten antippen für Art und Abstand">Grundstück</button>
       </div>
+      <div class="seg"><button id="b3d" title="3D-Ansicht mit Gelände (ziehen = drehen, zwei Finger/Mausrad = zoomen)">3D</button></div>
     </div>
     <div id="hint"></div>
     <div id="status"></div>
@@ -181,6 +193,14 @@ kbd{font:12px Inter;border:1px solid var(--rule);border-radius:4px;padding:0 4px
       </div>
       <p class="note" id="zielNote"></p>
       <div class="card" id="costCard"></div>
+      <h2>Fenster</h2>
+      <div class="chips" id="stilChips">
+        <button class="chip" data-s="modern">Modern</button>
+        <button class="chip" data-s="klassisch">Klassisch</button>
+        <button class="chip" data-s="bungalow">Bungalow</button>
+      </div>
+      <p class="note" id="stilNote"></p>
+      <div class="card" id="winCard"></div>
       <label class="f"><span>Max. Deckenspannweite ohne Unterzug (m)</span><input type="number" id="maxSpan" min="3" max="8" step="0.1"></label>
       <label class="f"><span>Keller</span><input type="checkbox" id="keller"></label>
       <label class="f"><span>Preisniveau Region (%)</span><input type="number" id="preis" min="50" max="200" step="5"></label>
@@ -232,6 +252,11 @@ kbd{font:12px Inter;border:1px solid var(--rule);border-radius:4px;padding:0 4px
       <label class="f"><span>GFZ max.</span><input type="number" id="gfzMax" min="0" max="5" step="0.1" placeholder="–"></label>
       <label class="f"><span>Vollgeschosse max.</span><input type="number" id="vgMax" min="1" max="20" step="1" placeholder="–"></label>
       <label class="f"><span>Abstand zur Straße / Baugrenze (m)</span><input type="number" id="streetMin" min="0" max="30" step="0.5"></label>
+      <h2>Geschosse, Höhenlage &amp; Wohnfläche</h2>
+      <div class="card" id="vgCard"></div>
+      <label class="f"><span>EG-Fußboden über mittl. Gelände (m, leer = automatisch)</span><input type="number" id="ffb" min="-4" max="4" step="0.05" placeholder="auto"></label>
+      <label class="f"><span>Kniestock im Dachgeschoss (m)</span><input type="number" id="knie" min="0" max="2.5" step="0.05"></label>
+      <div class="row"><button class="btn" id="bAddUG">Hanggeschoss / UG hinzufügen</button><button class="btn" id="bAddDG">Dachgeschoss hinzufügen</button></div>
       <h2>Erschließung</h2>
       <label class="f"><span>Flurbreite lichte (m)</span><input type="number" id="flurW" min="0.9" max="3" step="0.05"></label>
       <label class="f"><span>Türbreite lichte (m)</span><input type="number" id="doorW" min="0.7" max="1.3" step="0.01"></label>
@@ -245,6 +270,11 @@ kbd{font:12px Inter;border:1px solid var(--rule);border-radius:4px;padding:0 4px
     </div>
 
     <div class="pane" id="p-lage">
+      <h2>Gelände</h2>
+      <label class="f"><span>Hangneigung (%)</span><input type="number" id="tSlope" min="0" max="100" step="0.5"></label>
+      <label class="f"><span>Gefälle nach</span><select id="tDir"><option value="-90">Norden</option><option value="-45">Nordosten</option><option value="0">Osten</option><option value="45">Südosten</option><option value="90">Süden</option><option value="135">Südwesten</option><option value="180">Westen</option><option value="-135">Nordwesten</option></select></label>
+      <div class="row"><button class="btn" id="bTerrain" hidden>Gelände zur Adresse abrufen</button><button class="btn" id="b3d2">In 3D ansehen</button></div>
+      <p class="note" id="tNote"></p>
       <h2>Flurstück übernehmen</h2>
       <div id="liveBox" class="card" hidden>
         <b>Live-Abruf amtlicher Flurstücke</b>
@@ -388,7 +418,7 @@ function defaultState() {
     b: { cx: 0, cy: 0, angle: 180, mode: 'auto', fw: 14, fd: 10, factor: 4, wOut: 0.365, wIn: 0.115, type: 'zweibund', dA: 4.6, dB: 2.6, stairX: 0, stairZone: 'B' },
     rules: { land: 'BY', gart: 'efh', hFloor: 2.85, sockel: 0.3, roof: 'sattel', pitch: 35, grzMax: null, gfzMax: null, vgMax: null, streetMin: 3,
       flurW: 1.2, doorW: 0.885, bf: false, stairForm: 'gerade', stairB: 1.0, mw: {},
-      ziel: 'frei', maxSpan: 5.0, keller: false, preis: 100 },
+      ziel: 'frei', maxSpan: 5.0, keller: false, preis: 100, stil: 'klassisch', knie: 1.0, ffb: null },
     plot: { pts: [[-13, -16], [13, -17], [14, 16], [-13, 16]], man: [null, null, null, null], kind: ['strasse', 'nachbar', 'nachbar', 'nachbar'], rw: [10, 0, 0, 0] },
     ctx: { polys: [] }, bg: null
   };
@@ -469,10 +499,112 @@ function simplify(pts, tol) { // Douglas-Peucker für geschlossene Ringe
   return r.length >= 3 ? r : pts;
 }
 
+/* ================= Gelände, Höhenlage und Geschossbegriffe =================
+   Vollgeschoss (Landesrecht, vereinfacht): ein Geschoss, dessen Deckenoberkante im Mittel mehr als
+   dok m über die Geländeoberfläche hinausragt und das die lichte Mindesthöhe hat. Ein Dachgeschoss
+   ist Vollgeschoss, wenn es über mehr als „anteil“ der Grundfläche des Geschosses darunter die lichte
+   Höhe hVG hat. aH = lichte Mindesthöhe von Aufenthaltsräumen. */
+const VGR = {
+  BW: [1.4, 2.3, 0.75, 2.3], BY: [1.2, 2.3, 2 / 3, 2.4], BE: [1.4, 2.3, 2 / 3, 2.4], BB: [1.4, 2.3, 2 / 3, 2.4], HB: [1.4, 2.3, 2 / 3, 2.4],
+  HH: [1.4, 2.3, 2 / 3, 2.4], HE: [1.4, 2.3, 2 / 3, 2.4], MV: [1.4, 2.3, 2 / 3, 2.4], NI: [1.4, 2.2, 0.5, 2.4], NW: [1.6, 2.3, 0.75, 2.4],
+  RP: [1.4, 2.3, 2 / 3, 2.4], SL: [1.4, 2.3, 2 / 3, 2.4], SN: [1.4, 2.3, 2 / 3, 2.4], ST: [1.4, 2.3, 2 / 3, 2.4], SH: [1.4, 2.3, 2 / 3, 2.4], TH: [1.4, 2.3, 2 / 3, 2.4]
+};
+const vgr = () => VGR[R().land] || VGR.BY;
+const lboName = () => LBO[R().land][3].replace(/^(§|Art\.)\s*\d+\s*/, '');
+const isUGName = n => /^(UG|KG|SG|Souterrain|Hang|Keller|Unter)/i.test(n);
+const isDGName = n => /^(DG|Dach)/i.test(n);
+const egIdx = () => { const i = S.floors.findIndex(n => !isUGName(n)); return i < 0 ? 0 : i; };
+const isDG = f => isDGName(S.floors[f] || '') && R().roof !== 'flach' && f === S.floors.length - 1 && f > egIdx();
+const SLAB = 0.12; // Fußbodenaufbau über Rohdecke
+function terr() { return S.terrain || (S.terrain = { slope: 0, dir: 90, grid: null, src: '', hoehe: null }); }
+function terrZ(x, y) {
+  const t = terr(), g = t.grid;
+  if (g && g.z?.length) {
+    const n = g.z.length, fi = clamp(x / g.step + g.k, 0, n - 1.001), fj = clamp(y / g.step + g.k, 0, n - 1.001), i = Math.floor(fi), j = Math.floor(fj), dx = fi - i, dy = fj - j;
+    return g.z[j][i] * (1 - dx) * (1 - dy) + g.z[j][i + 1] * dx * (1 - dy) + g.z[j + 1][i] * (1 - dx) * dy + g.z[j + 1][i + 1] * dx * dy;
+  }
+  const a = rad(t.dir), pc = plotCenter();
+  return -(t.slope / 100) * ((x - pc[0]) * Math.cos(a) + (y - pc[1]) * Math.sin(a));
+}
+function plotCenter() { const p = S.plot.pts; if (!p.length) return [0, 0]; return [sum(p.map(q => q[0])) / p.length, sum(p.map(q => q[1])) / p.length]; }
+const hasSlope = () => terr().grid || terr().slope > 0.05;
+let siteCache = null;
+function siteInfo(b = S.b, dm = dimsFor(b, S.plans)) {
+  const t = terr(), key = [b.cx, b.cy, b.angle, dm.Wo, dm.Do, S.floors.join(), R().hFloor, R().sockel, R().ffb, R().land, t.slope, t.dir, !!t.grid, S.plot.pts.length, R().roof, R().knie].join('|');
+  if (siteCache?.key === key) return siteCache;
+  const cs = cornersFor(b, dm), sides = [];
+  let all = [];
+  for (let i = 0; i < 4; i++) {
+    const a = cs[i], c = cs[(i + 1) % 4], z = [];
+    for (let k = 0; k <= 8; k++) z.push(terrZ(a[0] + (c[0] - a[0]) * k / 8, a[1] + (c[1] - a[1]) * k / 8));
+    sides.push(sum(z) / z.length); all = all.concat(z);
+  }
+  const zm = sum(all) / all.length, zmax = Math.max(...all), zmin = Math.min(...all), eg = egIdx(), r = R(), v = vgr();
+  const ugAuf = eg > 0 && S.rooms.some(x => x.floor < eg && catRule(x.cat).auf);
+  let ffb, auto = r.ffb == null;
+  if (!auto) ffb = r.ffb;
+  else if (eg > 0) ffb = ugAuf ? Math.max(zmax - zm + 0.15, v[0] + SLAB - 0.03) : Math.max(r.sockel, zmax - zm + 0.15); // UG mit Aufenthaltsräumen: EG so hoch wie möglich, ohne dass das UG Vollgeschoss wird
+  else ffb = Math.max(r.sockel, Math.min(zmax - zm + 0.15, r.sockel + (zmax - zm) / 2));
+  if (auto && eg > 0 && ugAuf && ffb > v[0] + SLAB - 0.03 + 1e-6) ffb = Math.max(zmax - zm + 0.15, r.sockel); // geht nicht ohne Vollgeschoss: dann Hang bestimmt
+  const level = f => ffb + (f - eg) * r.hFloor;
+  return siteCache = { key, cs, zm, zmax, zmin, sides, ffb, auto, eg, level, ugAuf };
+}
+/* Dachgeschoss: lichte Höhe an einem Punkt (lokale Innenkoordinaten) */
+function dgGeom(dm) {
+  const r = R(), kn = r.knie ?? 1.0, tp = Math.tan(rad(r.pitch)), along = dm.W >= dm.D;
+  const h = (x, y) => {
+    const d = r.roof === 'pult' ? y : r.roof === 'walm' ? Math.min(x, dm.W - x, y, dm.D - y) : along ? Math.min(y, dm.D - y) : Math.min(x, dm.W - x);
+    return kn + tp * Math.max(0, d);
+  };
+  let n = 0, ok = 0; const H = vgr()[1];
+  for (let i = 0; i < 30; i++) for (let j = 0; j < 30; j++) { n++; if (h(dm.W * (i + 0.5) / 30, dm.D * (j + 0.5) / 30) >= H) ok++; }
+  const eave = s => r.roof === 'walm' || (r.roof === 'pult' ? s === 't' || h(dm.W / 2, s === 'b' ? dm.D : 0) < 2.0 : along ? s === 't' || s === 'b' : s === 'l' || s === 'r');
+  return { h, frac: ok / n, kn, eave };
+}
+function wohnFactor(f, r, dm) { // WoFlV § 4: < 1 m nicht, 1–2 m zur Hälfte, ≥ 2 m voll
+  if (!isDG(f)) return 1;
+  const g = dgGeom(dm); let s = 0;
+  for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) { const hh = g.h(r.x + r.w * (i + 0.5) / 8, r.y + r.h * (j + 0.5) / 8); s += hh < 1 ? 0 : hh < 2 ? 0.5 : 1; }
+  return s / 64;
+}
+function geschosse() {
+  const dm = dimsFor(S.b, S.plans), si = siteInfo(S.b, dm), v = vgr(), r = R();
+  return S.floors.map((name, f) => {
+    const lv = si.level(f), dok = lv + r.hFloor - SLAB, o = { f, name, lv, dok, ug: f < si.eg };
+    if (isDG(f)) {
+      const g = dgGeom(dm); o.dg = true; o.frac = g.frac; o.vg = g.frac > v[2] + 1e-9;
+      o.why = 'lichte Höhe ≥ ' + fmt(v[1], 2) + ' m auf ' + Math.round(g.frac * 100) + ' % der Fläche (Vollgeschoss ab mehr als ' + Math.round(v[2] * 100) + ' %)';
+    } else if (dok <= v[0] + 1e-9) {
+      o.vg = false; o.why = 'Deckenoberkante im Mittel ' + fmt(dok, 2) + ' m über Gelände (Vollgeschoss erst über ' + fmt(v[0], 2) + ' m)';
+    } else {
+      o.vg = true; o.why = 'Deckenoberkante im Mittel ' + fmt(dok, 2) + ' m über Gelände (> ' + fmt(v[0], 2) + ' m)';
+    }
+    const lay = L[f] || {};
+    o.wfl = sum(Object.entries(lay).filter(([id]) => !isFree(id) && id !== STAIR).map(([id, rc]) => {
+      const room = isRoomId(id) ? roomById(id) : null;
+      if (room && o.ug && room.cat === 'neben') return 0; // Kellerräume sind Zubehör, keine Wohnfläche
+      if (o.ug && !room && !S.rooms.some(x => x.floor === f && catRule(x.cat).auf)) return 0;
+      return netDims(rc, dm).a * wohnFactor(f, rc, dm);
+    }));
+    o.bgf = dm.Wo * dm.Do;
+    return o;
+  });
+}
+/* Fassadenseite eines Raums: Erdreich über Fußboden (m) und Dachschräge */
+function sideCtx(f, s, dm, b) {
+  const si = siteInfo(b, dm), mid = (s.s0 + s.s1) / 2;
+  const p = s.side === 't' ? [mid, 0] : s.side === 'b' ? [mid, dm.D] : s.side === 'l' ? [0, mid] : [dm.W, mid];
+  const w = l2w(p[0], p[1], dm, b), earth = terrZ(w[0], w[1]) - si.zm - si.level(f);
+  const roof = isDG(f) && dgGeom(dm).eave(s.side);
+  return { earth, roof };
+}
+
 /* ================= Baurecht: Abstandsflächen ================= */
 function wallHeight() {
-  const r = R(), dm = dimsFor(S.b, S.plans), n = S.floors.length;
-  const wall = r.sockel + n * r.hFloor + (r.roof === 'flach' ? 0.3 : 0);
+  const r = R(), dm = dimsFor(S.b, S.plans), si = siteInfo(S.b, dm), top = S.floors.length - 1;
+  // Wandhöhe über dem tiefsten mittleren Gelände einer Außenwand (Hang: talseitige Wand maßgebend)
+  const low = Math.min(...si.sides) - si.zm, top0 = isDG(top) ? si.level(top) + (r.knie ?? 1.0) : si.level(top) + r.hFloor;
+  const wall = top0 - low + (r.roof === 'flach' ? 0.3 : 0);
   let roofH = 0;
   if (r.roof === 'sattel' || r.roof === 'walm') roofH = Math.min(dm.Wo, dm.Do) / 2 * Math.tan(rad(r.pitch));
   else if (r.roof === 'pult') roofH = Math.min(dm.Wo, dm.Do) * Math.tan(rad(r.pitch));
@@ -682,31 +814,27 @@ function analyze(f, lay, dm, b = S.b) {
     if (!reached.has(id)) iss.push({ k: 'zugang', t: 'kein Zugang über Flur/Diele (Tür ≥ ' + fmt(R().doorW, 2) + ' m)' });
     if (mn < rule.mw - 0.005) iss.push({ k: 'breite', t: 'lichte Breite ' + fmt(mn, 2) + ' m < ' + fmt(rule.mw, 2) + ' m' });
     if (ratio > rule.mr + 0.005) iss.push({ k: 'prop', t: 'Schlauch: Seitenverhältnis 1 : ' + fmt(ratio, 2) + ' (max. 1 : ' + fmt(rule.mr, 1) + ')' });
-    const fac = facades(r, dm), fl = sum(fac.map(s => s.len));
+    const fac = facades(r, dm), wp = planWindows(room, r, nd, fac, f, dm, b);
+    res.windows.push(...wp.windows);
     if (rule.auf) {
-      const need = nd.a / 8 / 1.35;                     // Fensterfläche ≥ 1/8 der Grundfläche, Fensterhöhe 1,35 m
-      if (fl - 0.5 < need) iss.push({ k: 'licht', t: fl < 0.1 ? 'kein Fenster möglich (keine Außenwand)' : 'Außenwand zu kurz für Fenster ≥ 1/8 der Fläche' });
-    }
-    res.rooms[id] = { iss, nd, ratio };
-    iss.forEach(i => res.issues.push({ id, f, ...i, t: room.name + ': ' + i.t }));
-    // Fenster
-    if (fac.length) {
-      const need = rule.auf ? nd.a / 8 / 1.35 : 0.8;
-      fac.sort((a, c) => c.len - a.len);
-      const cheap = R().ziel === 'guenstig', big = !cheap && (room.cat === 'wohnen' || room.cat === 'kochen');
-      let left = !rule.auf ? (room.cat === 'neben' || room.cat === 'diele' ? 0 : cheap ? 0.6 : 0.8)
-        : cheap ? Math.max(0.8, need * 1.1)                                  // nur so viel Fenster wie nötig
-        : big ? Math.min(7, Math.max(need * 1.8, nd.a / 4.5 / 1.35))          // großzügig, über Eck
-        : Math.max(need * 1.3, Math.min(2.8, nd.a / 5.5 / 1.35));
-      const per = big && fac.length > 1 ? left / Math.min(2, fac.length) + 0.01 : Infinity;
-      for (const s of fac) {
-        if (left < 0.4) break; const w = Math.min(left, per, s.len - 0.6); if (w < 0.5) continue;
-        const n = w > (cheap ? 2.2 : 3.6) ? 2 : 1, ww = w / n;
-        for (let i = 0; i < n; i++) { const c = s.s0 + s.len * (i + 1) / (n + 1); res.windows.push({ side: s.side, s0: c - ww / 2, s1: c + ww / 2 }); }
-        left -= w;
+      if (!fac.length) iss.push({ k: 'licht', t: 'kein Fenster möglich (keine Außenwand)' });
+      else if (wp.area < nd.a / 8 - 0.02) iss.push({ k: 'licht', t: 'Fensterfläche ' + fmt(wp.area, 2) + ' m² < 1/8 der Fläche (' + fmt(nd.a / 8, 2) + ' m²) – Außenwand zu kurz' });
+      else {
+        if (wp.adf < wp.target * (R().ziel === 'guenstig' ? 0.75 : 0.9)) iss.push({ k: 'tageslicht', soft: 1, t: 'Tageslichtquotient ca. ' + fmt(wp.adf, 1) + ' % < Richtwert ' + fmt(wp.target, 1) + ' %' });
+        if (wp.deep) iss.push({ k: 'tiefe', soft: 1, t: 'Raumtiefe ' + fmt(wp.depth, 2) + ' m > 2,5 × Sturzhöhe ' + fmt(wp.head, 2) + ' m – hinten zu dunkel (Fenster an zweiter Seite oder höher)' });
       }
     }
+    if (rule.auf && f < egIdx() && roomH() < vgr()[3] - 0.005) iss.push({ k: 'hoehe', t: 'lichte Raumhöhe ' + fmt(roomH(), 2) + ' m < ' + fmt(vgr()[3], 2) + ' m für Aufenthaltsräume (' + lboName() + ')' });
+    res.rooms[id] = { iss, nd, ratio, win: wp };
+    iss.forEach(i => res.issues.push({ id, f, ...i, t: room.name + ': ' + i.t }));
     if (via[id]) addDoor(res, lay[id], lay[via[id]], id);
+  }
+  { // 2. Rettungsweg je Geschoss (Nutzungseinheit): mind. ein Rettungsfenster, wenn der Fußboden nicht ebenerdig ist
+    const aufR = floorRooms(f).filter(x => catRule(x.cat).auf && res.rooms[x.id]?.win);
+    if (aufR.length && siteInfo(b, dm).level(f) > 1.0 && !aufR.some(x => res.rooms[x.id].win.rescue)) {
+      const big = aufR.sort((a, c) => c.area - a.area)[0];
+      res.issues.push({ f, id: big.id, k: 'rettung', t: S.floors[f] + ': kein Rettungsfenster (lichte Öffnung ≥ 0,90 × 1,20 m, Brüstung ≤ 1,20 m) für den 2. Rettungsweg' });
+    }
   }
   for (const c of circ) if (c !== CORR && c !== STAIR && lay[c]) addDoor(res, lay[c], lay[CORR], c, true);
   const fr = lay[CORR];
@@ -721,7 +849,7 @@ function analyze(f, lay, dm, b = S.b) {
     if (nd.d < sd.d - 0.01 || nd.w < sd.w - 0.05) res.issues.push({ f, id: STAIR, k: 'treppe', t: 'Treppe passt nicht: braucht ' + fmt(sd.w, 2) + ' × ' + fmt(sd.d, 2) + ' m, vorhanden ' + fmt(nd.w, 2) + ' × ' + fmt(nd.d, 2) + ' m' });
     if (shared(st, lay[CORR]) < Math.min(sd.form === 'u' ? sd.w - 0.2 : sd.b, 1.0)) res.issues.push({ f, id: STAIR, k: 'treppe', t: 'Treppe hat keinen Anschluss an den Flur' });
   }
-  if (f === 0) {
+  if (f === egIdx()) {
     const cand = [];
     for (const c of circ) {
       if (c === STAIR || !lay[c]) continue;
@@ -742,6 +870,107 @@ function analyze(f, lay, dm, b = S.b) {
     res.issues.push({ f, id: r.id, k: 'nachbar', t: r.name + ' grenzt nicht an ' + (roomById(o)?.name || '?'), soft: 1 });
   return res;
 }
+/* ================= Fensterplanung =================
+   Richtlinien: Fensterfläche (Rohbaumaß) ≥ 1/8 der Netto-Grundfläche (Landesbauordnungen),
+   mittlerer Tageslichtquotient je Nutzung (Richtwerte, BRE-Verfahren), Tageslicht reicht etwa
+   2,5 × Sturzhöhe in den Raum, Fenster als 2. Rettungsweg im OG: lichte Öffnung ≥ 0,90 × 1,20 m,
+   Brüstung ≤ 1,20 m. Hinweise: Absturzsicherung bei Brüstung < 0,80 m, sommerlicher Wärmeschutz. */
+const WSTIL = {
+  modern: ['Modern', 'Bandfenster und bodentiefe Verglasung, einheitliche Sturzlinie bis unter die Decke, Wohnen über Eck.'],
+  klassisch: ['Klassisch', 'Stehende Einzelfenster in Standardgrößen, symmetrisch im Raum verteilt, Fenstertür zum Garten.'],
+  bungalow: ['Bungalow', 'Liegende Fensterformate, breite Terrassen-Schiebetür, horizontale Betonung.']
+};
+const ADF_ZIEL = { wohnen: 1.5, kochen: 1.5, arbeiten: 1.5, kind: 1.5, schlafen: 1.0 };
+const roomH = () => R().hFloor - 0.30; // lichte Raumhöhe (Decke + Fußbodenaufbau ca. 30 cm)
+function winSpec(cat, name, stil) {
+  if (cat === 'neben' && !/hauswirt|hwr|ankleide|wasch/i.test(name)) return null;
+  const H = Math.min(roomH() - 0.05, 2.45);
+  if (stil === 'modern') return ({
+    wohnen: { sill: 0, head: H, band: 1, max: 6 }, kochen: { sill: 1.05, head: H, band: 1, max: 4 },
+    schlafen: { sill: 1.0, head: H, band: 1, max: 4 }, kind: { sill: 1.0, head: H, band: 1, max: 4 }, arbeiten: { sill: 0.85, head: H, band: 1, max: 4 },
+    nass: { sill: 1.7, head: H, band: 1, fix: 1.8 }, wc: { sill: 1.7, head: H, band: 1, fix: 0.9 },
+    diele: { sill: 0, head: H, band: 1, fix: 0.5 }, neben: { sill: 1.7, head: H, band: 1, fix: 1.0 } })[cat];
+  if (stil === 'bungalow') return ({
+    wohnen: { sill: 0, head: 2.2, band: 1, max: 4.5 }, kochen: { sill: 1.05, head: 2.2, u: 1.51 },
+    schlafen: { sill: 0.85, head: 2.2, u: 1.76 }, kind: { sill: 0.85, head: 2.2, u: 1.76 }, arbeiten: { sill: 0.85, head: 2.2, u: 1.76 },
+    nass: { sill: 1.4, head: 2.2, u: 1.26, fix: 1 }, wc: { sill: 1.6, head: 2.2, u: 0.76, fix: 1 }, diele: null, neben: { sill: 1.6, head: 2.2, u: 1.01, fix: 1 } })[cat];
+  return ({
+    wohnen: { sill: 0.875, head: 2.26, u: 1.26, door: 1 }, kochen: { sill: 1.05, head: 2.26, u: 1.135 },
+    schlafen: { sill: 0.875, head: 2.26, u: 1.135 }, kind: { sill: 0.875, head: 2.26, u: 1.135 }, arbeiten: { sill: 0.875, head: 2.26, u: 1.135 },
+    nass: { sill: 1.3, head: 2.26, u: 0.885, fix: 1 }, wc: { sill: 1.5, head: 2.26, u: 0.51, fix: 1 }, diele: { sill: 1.3, head: 2.26, u: 0.51, fix: 1 },
+    neben: { sill: 1.3, head: 2.26, u: 0.76, fix: 1 } })[cat];
+}
+function planWindows(room, r, nd, fac, f, dm, b) {
+  const rr = R(), stil = rr.stil || 'klassisch', cat = room.cat;
+  const out = { windows: [], area: 0, adf: 0, target: ADF_ZIEL[cat] || 0, need: 0, rescue: false, deep: false, depth: 0, head: 0, notes: [], earth: false };
+  const sp = fac.length ? winSpec(cat, room.name, stil) : null; if (!sp) return out;
+  const auf = catRule(cat).auf, hR = roomH(), sdir = streetDir(b), g = rr.ziel === 'guenstig';
+  const Atot = 2 * nd.a + 2 * (nd.w + nd.d) * hR, T = 0.65, theta = 75, frame = 0.7;
+  const adfOf = Aw => T * Aw * frame * theta / (Atot * 0.75);
+  if (auf) {
+    const lbo = nd.a / 8, adfA = out.target * Atot * 0.75 / (T * theta * frame);
+    const k = stil === 'modern' ? (cat === 'wohnen' ? 1.6 : 1.15) : stil === 'bungalow' ? (cat === 'wohnen' ? 1.4 : 1.1) : (cat === 'wohnen' ? 1.2 : 1.0);
+    out.need = g ? Math.max(lbo, adfA * 0.85) * 1.05 : Math.max(lbo, adfA) * k;
+  } else out.need = sp.band ? sp.fix * (sp.head - sp.sill) : sp.fix * sp.u * (sp.head - sp.sill);
+  const dot = s => { const n = sideNormal(s.side, b); return sdir ? n[0] * sdir[0] + n[1] * sdir[1] : 0; };
+  const south = s => sideNormal(s.side, b)[1];
+  fac = fac.map(s => {
+    const cx = sideCtx(f, s, dm, b);
+    let o = { ...sp };
+    if (cx.roof) o = { sill: 0.95, head: 2.25, u: 1.14, roof: 1 };           // Dachflächenfenster (Ausstieg 114 × 118)
+    if (cx.earth > o.sill - 0.05) { o = { ...o, sill: cx.earth + 0.15, door: 0, band: o.band, lw: 1 }; out.earth = true; }
+    o.door = o.door && cx.earth > -0.65 && cx.earth <= 0.05;                   // Fenstertür nur auf Geländeniveau
+    if (o.head - o.sill < 0.55) o = null;
+    return { ...s, sp: o, score: s.len + (o ? 0 : -99) + (o?.roof ? -2 : 0) + (cat === 'wohnen' ? -dot(s) * 3 + south(s) * 1.5 : cat === 'kochen' ? dot(s) * 0.5 : (cat === 'schlafen' || cat === 'kind') ? -dot(s) - south(s) * 0.3 : 0) };
+  }).filter(s => s.sp).sort((a, c) => c.score - a.score);
+  const m = 0.3;
+  const push = (s, a0, a1, sill, head, type) => { out.windows.push({ side: s.side, s0: a0, s1: a1, sill, head, type, room: room.id }); out.area += (a1 - a0) * (head - sill); };
+  const cornerEnd = (s, o) => (s.side === 't' || s.side === 'b') ? (o.side === 'l' ? 0 : o.side === 'r' ? 1 : -1) : (o.side === 't' ? 0 : o.side === 'b' ? 1 : -1);
+  let left = out.need;
+  const corner = cat === 'wohnen' && !g && stil !== 'klassisch' && sp.band && fac.length > 1 && fac[0].sp.band && fac[1].sp.band && cornerEnd(fac[0], fac[1]) >= 0;
+  const use = corner ? fac.slice(0, 2) : fac;
+  for (let i = 0; i < use.length && left > 0.25; i++) {
+    const s = use[i], q = s.sp, h = q.head - q.sill, avail = s.len - 2 * m;
+    if (q.band) {
+      let w = Math.min(left / h, avail, sp.max || 99);
+      if (corner && i === 0) w = Math.min(w, Math.max(left / h / 2, left / h - (use[1].len - 2 * m)));
+      if (w < 0.45) continue;
+      const typ = q.lw ? 'Oberlicht' : q.sill < 0.1 ? 'bodentief' : 'Bandfenster';
+      const nSeg = sp.max && w > sp.max ? Math.ceil(w / sp.max) : 1;
+      if (corner) { const e = cornerEnd(s, use[1 - i]); const a0 = e === 0 ? s.s0 + 0.12 : s.s1 - 0.12 - w; push(s, a0, a0 + w, q.sill, q.head, 'Eckverglasung'); }
+      else if (nSeg === 1) { const a0 = s.s0 + (s.len - w) / 2; push(s, a0, a0 + w, q.sill, q.head, typ); }
+      else { const sw = w / nSeg, gap = (s.len - w) / (nSeg + 1); for (let k = 0; k < nSeg; k++) { const a0 = s.s0 + gap * (k + 1) + sw * k; push(s, a0, a0 + sw, q.sill, q.head, typ); } }
+      left -= w * h;
+    } else {
+      const u = q.u, door = !!q.door && !g;
+      let n = Math.max(1, Math.ceil(left / (u * h) - 0.08));
+      if (door) n = Math.max(1, Math.ceil((left - u * q.head) / (u * h) - 0.08) + 1);
+      const cap = Math.floor((avail + 0.7) / (u + 0.7)), k = Math.min(n, cap); if (k < 1) continue;
+      const gap = (s.len - k * u) / (k + 1), mid = Math.floor(k / 2);
+      for (let j = 0; j < k; j++) {
+        const a0 = s.s0 + gap * (j + 1) + u * j, isDoor = door && j === mid;
+        push(s, a0, a0 + u, isDoor ? 0 : q.sill, q.head, isDoor ? 'Fenstertür' : q.roof ? 'Dachflächenfenster' : q.lw ? 'Oberlicht' : 'Fenster');
+        left -= u * (q.head - (isDoor ? 0 : q.sill));
+      }
+    }
+  }
+  out.adf = adfOf(out.area);
+  out.rescue = out.windows.some(w => w.s1 - w.s0 >= 1.0 && w.head - w.sill >= 1.3 && w.sill <= 1.2);
+  if (out.windows.length) {
+    const by = {}; out.windows.forEach(w => by[w.side] = (by[w.side] || 0) + (w.s1 - w.s0) * (w.head - w.sill));
+    const main = Object.keys(by).sort((a, c) => by[c] - by[a])[0], opp = { t: 'b', b: 't', l: 'r', r: 'l' }[main];
+    out.depth = main === 't' || main === 'b' ? nd.d : nd.w;
+    out.head = Math.max(...out.windows.filter(w => w.side === main).map(w => w.head));
+    out.deep = auf && Object.keys(by).length === 1 && out.depth > 2.5 * out.head + 0.01; void opp;
+  }
+  const si = siteInfo(b, dm);
+  if (si.level(f) > 1 && out.windows.some(w => w.sill < 0.8 && !/Dach/.test(w.type))) out.notes.push('Absturzsicherung bis 0,90 m (Geländer/Glasbrüstung)');
+  const sw = sum(out.windows.filter(w => { const n = sideNormal(w.side, b); return n[1] > 0.5 || n[0] < -0.5; }).map(w => (w.s1 - w.s0) * (w.head - w.sill)));
+  if (auf && sw > 0.2 * nd.a) out.notes.push('viel Glas nach Süd/West: außenliegender Sonnenschutz (DIN 4108-2)');
+  if (out.earth) out.notes.push('Außenwand teilweise im Erdreich – Fenster über Geländeoberkante');
+  return out;
+}
+
 function addDoor(res, ra, rb, id, wide) {
   const s = sharedSeg(ra, rb); if (!s) return;
   const w = Math.min(wide ? 1.01 : R().doorW + 0.06, s.len - 0.12), p0 = s.len > w + 0.5 ? s.s0 + 0.2 : (s.s0 + s.s1 - w) / 2;
@@ -751,10 +980,18 @@ function addDoor(res, ra, rb, id, wide) {
 function globalIssues() {
   const out = [], dm = dimsFor(S.b, S.plans), pa = Math.abs(polyArea(S.plot.pts));
   if (fitBad) out.push({ k: 'baurecht', t: 'Gebäude passt nicht ins Baufenster (Abstandsflächen)' });
-  const r = R(), grz = pa ? dm.Wo * dm.Do / pa : 0, gfz = pa ? dm.Wo * dm.Do * S.floors.length / pa : 0;
+  const gs = geschosse(), nvg = gs.filter(g => g.vg).length;
+  const r = R(), grz = pa ? dm.Wo * dm.Do / pa : 0, gfz = pa ? dm.Wo * dm.Do * nvg / pa : 0; // GFZ: nur Vollgeschosse (§ 20 Abs. 3 BauNVO)
   if (r.grzMax != null && grz > r.grzMax + 1e-6) out.push({ k: 'baurecht', t: 'GRZ ' + fmt(grz, 2) + ' > zulässig ' + fmt(r.grzMax, 2) });
   if (r.gfzMax != null && gfz > r.gfzMax + 1e-6) out.push({ k: 'baurecht', t: 'GFZ ' + fmt(gfz, 2) + ' > zulässig ' + fmt(r.gfzMax, 2) });
-  if (r.vgMax != null && S.floors.length > r.vgMax) out.push({ k: 'baurecht', t: S.floors.length + ' Geschosse > ' + r.vgMax + ' Vollgeschosse zulässig' });
+  if (r.vgMax != null && nvg > r.vgMax) out.push({ k: 'baurecht', t: nvg + ' Vollgeschosse > ' + r.vgMax + ' zulässig (' + gs.filter(g => g.vg).map(g => g.name).join(', ') + ')' });
+  const eg = gs[egIdx()];
+  if (eg && AN[egIdx()]?.entrance) {
+    const e = AN[egIdx()].entrance, si = siteInfo(S.b, dm), mid = (e.s0 + e.s1) / 2, p = { t: [mid, 0], b: [mid, dm.D], l: [0, mid], r: [dm.W, mid] }[e.side], w = l2w(p[0], p[1], dm);
+    const up = si.ffb - (terrZ(w[0], w[1]) - si.zm);
+    if (up > 0.9) out.push({ k: 'zugangH', soft: 1, t: 'Hauseingang ' + fmt(up, 2) + ' m über Gelände – Außentreppe mit ' + Math.ceil(up / 0.17) + ' Stufen' + (R().bf ? ' (barrierefrei: Rampe/Aufzug nötig)' : '') });
+    else if (up < 0) out.push({ k: 'zugangH', soft: 1, t: 'Hauseingang ' + fmt(-up, 2) + ' m unter Gelände – Abgrabung/Rinne nötig' });
+  }
   if (S.b.mode === 'fix') S.floors.forEach((_, f) => {
     const lay = L[f] || {}, short = floorRooms(f).filter(x => lay[x.id] && netDims(lay[x.id], dm).a < x.area * 0.9);
     if (short.length > floorRooms(f).length / 2) out.push({ k: 'kubatur', f, t: S.floors[f] + ': Kubatur zu klein – Räume werden verkleinert', soft: 1 });
@@ -794,7 +1031,7 @@ function costModel(P = S.plans, b = S.b, dm = dimsFor(b, P), lays = null, ans = 
   lays = lays || S.floors.map((_, f) => (cur && L[f]) || layoutFloor(f, P, b, dm));
   ans = ans || lays.map((lay, f) => (cur && AN[f]) || analyze(f, lay, dm, b));
   const foot = dm.Wo * dm.Do, bgf = foot * n, perim = 2 * (dm.Wo + dm.Do), hWall = n * r.hFloor + r.sockel + (r.roof === 'flach' ? 0.4 : 0);
-  const win = sum(ans.map(a => sum(a.windows.map(w => (w.s1 - w.s0) * 1.35))));
+  const win = sum(ans.map(a => sum(a.windows.map(w => (w.s1 - w.s0) * ((w.head ?? 2.2) - (w.sill ?? 0.85))))));
   const aw = Math.max(0, perim * hWall - win - 2.2), span = spanInfo(dm, lays), wet = wetInfo(lays, dm);
   const inner = sum(lays.map(lay => { let l = 0; for (const id in lay) l += lay[id].w + lay[id].h; return Math.max(0, l - dm.W - dm.D); }));
   const doors = sum(ans.map(a => a.doors.length));
@@ -879,7 +1116,7 @@ function scoreFloor(f, lay, an, dm, below, b = S.b) {
   let p = designScore(f, lay, an, dm, below, b);
   for (const i of an.issues) {
     if (!i.soft && R().ziel === 'guenstig') p += 25; // Funktion geht vor Kosten
-    p += i.soft ? (i.k === 'eingang' ? 14 : i.k === 'nachbar' ? 7 : 3) : ({ zugang: 30, licht: 18, breite: 10, prop: 6, treppe: 25, eingang: 25, flur: 0 }[i.k] ?? 5);
+    p += i.soft ? (i.k === 'eingang' ? 14 : i.k === 'nachbar' ? 7 : 3) : ({ zugang: 30, licht: 18, rettung: 20, hoehe: 20, breite: 10, prop: 14, treppe: 25, eingang: 25, flur: 0 }[i.k] ?? 5);
     const ri = an.rooms[i.id], rm = roomById(i.id);
     if (i.k === 'breite' && ri && rm) p += (catRule(rm.cat).mw - Math.min(ri.nd.w, ri.nd.d)) * 12;
     if (i.k === 'prop' && ri && rm) p += (ri.ratio - catRule(rm.cat).mr) * 6;
@@ -1018,7 +1255,7 @@ function edgeAngles() {
 }
 
 /* ================= Ablauf ================= */
-function snap() { return JSON.stringify({ floors: S.floors, cur: S.cur, rooms: S.rooms, plans: S.plans, b: S.b, rules: S.rules, plot: S.plot, project: S.project || null, nextId }); }
+function snap() { return JSON.stringify({ floors: S.floors, cur: S.cur, rooms: S.rooms, plans: S.plans, b: S.b, rules: S.rules, plot: S.plot, project: S.project || null, terrain: S.terrain || null, nextId }); }
 function restore(js) { const o = JSON.parse(js); Object.assign(S, o); nextId = o.nextId || nextId; }
 function pushUndo() { undoS.push(snap()); if (undoS.length > 80) undoS.shift(); redoS.length = 0; }
 function undo() { if (!undoS.length) return; redoS.push(snap()); restore(undoS.pop()); commit(true); }
@@ -1048,7 +1285,7 @@ function save() {
 
 /* ================= Zeichnen ================= */
 let W = 0, H = 0, dpr = 1, animating = false;
-function resize() { const r = cv.getBoundingClientRect(); dpr = devicePixelRatio || 1; W = r.width; H = r.height; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); kick(); }
+function resize() { if (typeof want3D === 'function') want3D(); const r = cv.getBoundingClientRect(); dpr = devicePixelRatio || 1; W = r.width; H = r.height; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); kick(); }
 const ws = (x, y) => [x * view.s + view.ox, y * view.s + view.oy];
 const sw = (x, y) => [(x - view.ox) / view.s, (y - view.oy) / view.s];
 function kick() { if (!animating) { animating = true; requestAnimationFrame(frame); } }
@@ -1171,8 +1408,9 @@ function drawOpenings(c, an, dm, t, b) {
   const seg = (side, s0, s1) => side === 't' ? [s0, -t, s1 - s0, t] : side === 'b' ? [s0, dm.D, s1 - s0, t] : side === 'l' ? [-t, s0, t, s1 - s0] : [dm.W, s0, t, s1 - s0];
   for (const wd of an.windows) {
     const [x, y, ww, hh] = seg(wd.side, wd.s0, wd.s1);
-    c.fillStyle = PAPER; c.fillRect(x, y, ww, hh); c.strokeStyle = '#2b2f33'; c.lineWidth = 0.02; c.strokeRect(x, y, ww, hh);
-    c.beginPath(); if (wd.side === 't' || wd.side === 'b') { c.moveTo(x, y + hh / 2); c.lineTo(x + ww, y + hh / 2); } else { c.moveTo(x + ww / 2, y); c.lineTo(x + ww / 2, y + hh); } c.stroke();
+    c.fillStyle = wd.sill != null && wd.sill < 0.1 ? '#e3eef0' : PAPER; c.fillRect(x, y, ww, hh); c.strokeStyle = '#2b2f33'; c.lineWidth = 0.02;
+    if (wd.type === 'Dachflächenfenster' || wd.type === 'Oberlicht') c.setLineDash([0.08, 0.06]); c.strokeRect(x, y, ww, hh);
+    c.beginPath(); if (wd.side === 't' || wd.side === 'b') { c.moveTo(x, y + hh / 2); c.lineTo(x + ww, y + hh / 2); } else { c.moveTo(x + ww / 2, y); c.lineTo(x + ww / 2, y + hh); } c.stroke(); c.setLineDash([]);
   }
   const e = an.entrance;
   if (e) {
@@ -1543,6 +1781,7 @@ async function handleTap(w) {
 function adoptPlot(pts, src) {
   if (polyArea(pts) < 0) pts.reverse();
   S.plot.pts = pts; S.plot.man = pts.map(() => null); S.plot.kind = pts.map(() => 'nachbar'); S.plot.rw = pts.map(() => 0);
+  S.plot.src = src?.live ? 'live' : 'datei'; if (!src?.live && terr().grid) terr().grid = null;
   guessStreet(src); bfCache = null;
   const bf = baufenster();
   if (bf.length) { const xs = bf.map(p => p[0]), ys = bf.map(p => p[1]); S.b.cx = (Math.min(...xs) + Math.max(...xs)) / 2; S.b.cy = (Math.min(...ys) + Math.max(...ys)) / 2; }
@@ -1627,7 +1866,7 @@ function showTab(t, soft) {
 document.querySelectorAll('#tabs button[data-t]').forEach(b => b.onclick = () => showTab(b.dataset.t));
 $('sheetToggle').onclick = () => { const s = $('side'); s.classList.toggle('min'); $('sheetToggle').textContent = s.classList.contains('min') ? '▴' : '▾'; setTimeout(resize, 220); };
 function renderPanel() {
-  renderFloors(); renderRooms(); renderSel(); syncBauInputs(); syncRuleInputs(); renderChecks(); renderPlotSums(); renderEdgeCard(); renderCost(); renderStatus();
+  renderFloors(); renderRooms(); renderSel(); syncBauInputs(); syncRuleInputs(); renderChecks(); renderPlotSums(); renderEdgeCard(); renderCost(); renderWin(); renderVG(); renderTerrain(); renderStatus(); want3D();
   $('bUndo').disabled = !undoS.length; $('bRedo').disabled = !redoS.length;
 }
 function renderFloors() {
@@ -1697,6 +1936,7 @@ function renderSel() {
   const others = floorRooms(r.floor).filter(o => o.id !== r.id), iss = AN[r.floor]?.rooms[r.id]?.iss || [], rule = catRule(r.cat);
   el.innerHTML = `<b>${esc(r.name)}</b> <span class="note">· min. ${fmt(rule.mw, 2)} m breit, max. 1 : ${fmt(rule.mr, 1)}${rule.auf ? ', Aufenthaltsraum (Fenster ≥ 1/8)' : ''}</span>
     ${iss.length ? `<ul class="chk">${iss.map(i => `<li class="no">${esc(i.t)}</li>`).join('')}</ul>` : '<ul class="chk"><li class="ok">Alle Regeln erfüllt</li></ul>'}
+    ${(() => { const w = AN[r.floor]?.rooms[r.id]?.win, nd = AN[r.floor]?.rooms[r.id]?.nd; if (!w || !w.windows.length) return ''; return `<p class="note"><b>Fenster:</b> ${w.windows.map(x => esc(x.type) + ' ' + fmt(x.s1 - x.s0, 2) + ' × ' + fmt(x.head - x.sill, 2) + ' m (Brüstung ' + fmt(x.sill, 2) + ' m)').join(', ')} – zusammen ${fmt(w.area, 2)} m²${rule.auf ? ', nötig ' + fmt(nd.a / 8, 2) + ' m² (1/8)' : ''}${w.target ? ', Tageslichtquotient ≈ ' + fmt(w.adf, 1) + ' % (Ziel ' + fmt(w.target, 1) + ' %)' : ''}${w.depth ? ', Raumtiefe ' + fmt(w.depth, 2) + ' m ' + (w.deep ? '>' : '≤') + ' 2,5 × Sturz' : ''}.${w.notes.length ? ' ' + w.notes.map(esc).join('. ') + '.' : ''}</p>`; })()}
     <p class="note">Nutzung</p><div class="chips">${Object.entries(CATS).map(([k, v]) => `<button class="chip ${r.cat === k ? 'on' : ''}" data-cat="${k}"><span class="dot" style="background:${v.c};width:10px;height:10px"></span> ${v.n}</button>`).join('')}</div>
     <label class="f"><span>Zugang über</span><select id="viaSel"><option value="">Flur / Diele</option>${others.map(o => `<option value="${o.id}" ${r.via === o.id ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}</select></label>
     <p class="note">Soll angrenzen an (rote Linie = noch nicht erfüllt)</p><div class="chips">${others.map(o => `<button class="chip ${r.adj.includes(o.id) ? 'on' : ''}" data-adj="${o.id}">${esc(o.name)}</button>`).join('') || '<span class="note">Keine weiteren Räume im Geschoss.</span>'}</div>`;
@@ -1826,7 +2066,7 @@ $('bPlotEdit').onclick = $('bPlotEdit2').onclick = () => setPlotEdit(!plotEdit);
 $('land').innerHTML = Object.entries(LBO).map(([k, v]) => `<option value="${k}">${v[0]}</option>`).join('');
 function syncRuleInputs() {
   const r = R(), set = (id, v) => { const el = $(id); if (document.activeElement === el) return; if (el.type === 'checkbox') el.checked = !!v; else el.value = v ?? ''; };
-  ['land', 'gart', 'hFloor', 'sockel', 'roof', 'pitch', 'grzMax', 'gfzMax', 'vgMax', 'streetMin', 'flurW', 'doorW', 'bf', 'stairForm', 'stairB', 'maxSpan', 'keller', 'preis'].forEach(k => set(k, r[k]));
+  ['land', 'gart', 'hFloor', 'sockel', 'roof', 'pitch', 'grzMax', 'gfzMax', 'vgMax', 'streetMin', 'flurW', 'doorW', 'bf', 'stairForm', 'stairB', 'maxSpan', 'keller', 'preis', 'ffb', 'knie'].forEach(k => set(k, r[k]));
   $('pitchRow').style.display = r.roof === 'flach' ? 'none' : '';
   const l = LBO[r.land], wh = wallHeight(), T = abstandT();
   $('lboNote').textContent = `${l[3]}: Abstandsfläche ${fmt(l[1], 2)} H, mind. ${fmt(l[2], 1)} m. H = ${fmt(wh.wall, 2)} m Wand${wh.roofPart ? ' + ' + fmt(wh.roofPart, 2) + ' m Dachanteil' : ''} → Tiefe ${fmt(T, 2)} m.`;
@@ -1837,7 +2077,7 @@ function syncRuleInputs() {
     const cr = catRule(k); return `<tr><td><span class="dot" style="background:${v.c};width:10px;height:10px"></span> ${v.n}</td><td><input type="number" step="0.05" min="0.6" data-mw="${k}" value="${cr.mw}" aria-label="Mindestbreite ${v.n}"></td><td><input type="number" step="0.1" min="1" data-mr="${k}" value="${cr.mr}" aria-label="max. Seitenverhältnis ${v.n}"></td></tr>`;
   }).join('');
 }
-const ruleKeys = { keller: 'b', maxSpan: 'n', preis: 'n', land: 's', gart: 's', roof: 's', stairForm: 's', bf: 'b', grzMax: 'n?', gfzMax: 'n?', vgMax: 'n?', hFloor: 'n', sockel: 'n', pitch: 'n', streetMin: 'n', flurW: 'n', doorW: 'n', stairB: 'n' };
+const ruleKeys = { ffb: 'n?', knie: 'n', keller: 'b', maxSpan: 'n', preis: 'n', land: 's', gart: 's', roof: 's', stairForm: 's', bf: 'b', grzMax: 'n?', gfzMax: 'n?', vgMax: 'n?', hFloor: 'n', sockel: 'n', pitch: 'n', streetMin: 'n', flurW: 'n', doorW: 'n', stairB: 'n' };
 for (const [k, t] of Object.entries(ruleKeys)) {
   const el = $(k), discrete = t === 's' || t === 'b';
   if (!discrete) { el.addEventListener('focus', () => pushUndo()); el.addEventListener('change', () => commit()); }
@@ -1846,7 +2086,7 @@ for (const [k, t] of Object.entries(ruleKeys)) {
     R()[k] = t === 's' ? el.value : t === 'b' ? el.checked : t === 'n?' ? numOrNull(el.value) : num(el.value);
     if (k === 'bf' && el.checked) { R().flurW = Math.max(R().flurW, 1.2); R().doorW = Math.max(R().doorW, 0.9); }
     if (k === 'gart' && el.value === 'mfh') R().stairB = Math.max(R().stairB, 1.0);
-    if (discrete) commit(); else { recompute(); liveFit(); updateActs(); syncRuleInputs(); renderPlotSums(); kick(); save(); }
+    if (discrete) commit(); else { recompute(); liveFit(); updateActs(); syncRuleInputs(); renderPlotSums(); renderVG(); want3D(); kick(); save(); }
   });
 }
 $('mw').addEventListener('change', e => {
@@ -1860,7 +2100,9 @@ function renderChecks() {
   const flags = new Set(iss.filter(i => !i.soft).map(i => i.k)), okList = [];
   if (!flags.has('zugang')) okList.push('Alle Räume über Flur/Diele erschlossen (Türen ≥ ' + fmt(R().doorW, 2) + ' m)');
   if (!flags.has('eingang')) okList.push('Hauseingang an der Außenwand' + (streetDir() ? ', zur Straße orientiert' : ''));
-  if (!flags.has('licht')) okList.push('Alle Aufenthaltsräume mit Fenster ≥ 1/8 der Grundfläche');
+  if (!flags.has('licht')) okList.push('Alle Aufenthaltsräume mit Fenster ≥ 1/8 der Grundfläche (' + WSTIL[R().stil || 'klassisch'][0] + ')');
+  if (!flags.has('rettung') && S.floors.length > 1) okList.push('2. Rettungsweg: Rettungsfenster (lichte Öffnung ≥ 0,90 × 1,20 m) in jedem nicht ebenerdigen Geschoss');
+  { const gs = geschosse(), nv = gs.filter(g => g.vg).length, nn = gs.filter(g => !g.vg); okList.push(nv + ' Vollgeschoss' + (nv === 1 ? '' : 'e') + ' nach ' + lboName() + (nn.length ? ' – ' + nn.map(g => g.name).join(', ') + ' zählt nicht (' + nn[0].why + ')' : '')); }
   if (!flags.has('breite')) okList.push('Mindestbreiten eingehalten');
   if (!flags.has('prop')) okList.push('Keine Schlauchräume');
   if (!flags.has('flur')) okList.push('Flurbreite ' + fmt(R().flurW, 2) + ' m (min. ' + fmt(flurMin(), 2) + ' m)');
@@ -2071,13 +2313,13 @@ $('bCoords').onclick = async () => {
 /* Live-Abruf über den lokalen Server (python server.py) */
 async function checkServer() {
   if (!/^https?:/.test(location.protocol) || window.claude) return;
-  try { const r = await fetch('api/geo/ping'); if (r.ok) { hasServer = true; $('liveBox').hidden = false; $('liveOff').firstChild.textContent = 'Oder eine Datei aus dem Geoportal laden (GeoJSON, ALKIS-GML, DXF, KML, Koordinaten). '; } } catch (e) { }
+  try { const r = await fetch(GEO + 'ping'); if (r.ok) { hasServer = true; $('liveBox').hidden = false; $('liveOff').firstChild.textContent = 'Oder eine Datei aus dem Geoportal laden (GeoJSON, ALKIS-GML, DXF, KML, Koordinaten). '; } } catch (e) { }
 }
 $('bAddr').onclick = async () => {
   const q = $('addr').value.trim(); if (!q) return;
   $('liveNote').textContent = 'Suche Adresse und lade Flurstücke …';
   try {
-    const r = await fetch('api/geo/flurstuecke?q=' + encodeURIComponent(q) + '&land=' + R().land), j = await r.json();
+    const r = await fetch(GEO + 'flurstuecke?q=' + encodeURIComponent(q) + '&land=' + R().land), j = await r.json();
     if (!r.ok || j.error) throw new Error(j.error || r.statusText);
     if (j.land && LBO[j.land] && j.land !== R().land) { R().land = j.land; syncRuleInputs(); }
     const { rings } = parseGeo(j.gml, '');
@@ -2085,7 +2327,8 @@ $('bAddr').onclick = async () => {
     S.ctx.polys = [];
     const polys = toLocal(rings, j.origin); S.ctx.polys = polys;
     const hit = polys.filter(p => p.kind !== 'gebaeude' && inPoly(0, 0, p.pts)).sort((a, b) => Math.abs(polyArea(a.pts)) - Math.abs(polyArea(b.pts)))[0];
-    if (hit) finishPlot(hit.pts.slice(), hit.label, hit); else { fitView(polys.flatMap(p => p.pts)); setMode('pick'); }
+    if (j.gelaende) applyTerrain(j.gelaende, true);
+    if (hit) { hit.live = true; finishPlot(hit.pts.slice(), hit.label, hit); } else { fitView(polys.flatMap(p => p.pts)); setMode('pick'); }
   } catch (err) { $('liveNote').textContent = 'Abruf fehlgeschlagen: ' + (err.message || err); }
 };
 $('addr').addEventListener('keydown', e => { if (e.key === 'Enter') $('bAddr').click(); });
@@ -2207,6 +2450,276 @@ function renderStatus() {
   $('stCost').onclick = () => showTab('bau');
 }
 
+/* ================= Fenster-, Geschoss- und Geländeanzeige ================= */
+function renderWin() {
+  const r = R();
+  document.querySelectorAll('#stilChips .chip').forEach(x => x.classList.toggle('on', x.dataset.s === (r.stil || 'klassisch')));
+  $('stilNote').textContent = WSTIL[r.stil || 'klassisch'][1] + ' Bemessung: Fensterfläche ≥ 1/8 der Grundfläche (Bauordnung), Tageslichtquotient je Nutzung, Raumtiefe ≤ 2,5 × Sturzhöhe bei einseitiger Belichtung, Rettungsfenster ab dem 1. OG.';
+  const f = S.cur, an = AN[f]; if (!an) { $('winCard').innerHTML = ''; return; }
+  const rows = floorRooms(f).map(room => ({ room, w: an.rooms[room.id]?.win, nd: an.rooms[room.id]?.nd })).filter(x => x.w && x.w.windows.length);
+  $('winCard').innerHTML = `<b>Fenster ${esc(S.floors[f])}</b><table style="font-size:12.5px;width:100%;margin-top:6px"><tr style="color:var(--mute)"><td>Raum</td><td style="text-align:right">nötig</td><td style="text-align:right">Fenster</td><td style="text-align:right">TQ</td><td>Art</td></tr>` +
+    rows.map(({ room, w, nd }) => {
+      const auf = catRule(room.cat).auf, ok = !auf || w.area >= nd.a / 8 - 0.02;
+      const types = [...new Set(w.windows.map(x => x.type))].join(', ');
+      return `<tr><td>${esc(room.name)}</td><td style="text-align:right">${auf ? fmt(nd.a / 8, 2) : '–'}</td><td style="text-align:right" class="${ok ? '' : 'bad'}">${fmt(w.area, 2)} m²</td><td style="text-align:right">${w.target ? fmt(w.adf, 1) + ' %' : ''}</td><td style="color:var(--mute)">${esc(types)} · ${w.windows.length}×</td></tr>`;
+    }).join('') + `</table><p class="note">TQ = mittlerer Tageslichtquotient (Richtwerte: Wohnen, Küche, Kind, Arbeiten 1,5 %, Schlafen 1,0 %). Fenstergrößen als Rohbaumaße, Sturz ${fmt(Math.min(roomH() - 0.05, 2.45), 2)} m bei lichter Raumhöhe ${fmt(roomH(), 2)} m.</p>`;
+}
+$('stilChips').onclick = e => {
+  const s = e.target.closest('.chip')?.dataset.s; if (!s || s === R().stil) return;
+  pushUndo(); R().stil = s; commit(true); toast('Fensterstil: ' + WSTIL[s][0]);
+};
+function renderVG() {
+  const gs = geschosse(), v = vgr(), si = siteInfo(), r = R(), nvg = gs.filter(g => g.vg).length, wfl = sum(gs.map(g => g.wfl));
+  const extra = gs.filter(g => !g.vg && g.wfl > 1);
+  $('vgCard').innerHTML = `<table style="font-size:12.5px;width:100%"><tr style="color:var(--mute)"><td>Geschoss</td><td style="text-align:right">FFB</td><td style="text-align:right">DOK Ø</td><td>Vollgeschoss</td><td style="text-align:right">Wohnfl.</td></tr>` +
+    gs.slice().reverse().map(g => `<tr title="${esc(g.why)}"><td><b>${esc(g.name)}</b></td><td style="text-align:right">${g.lv >= 0 ? '+' : ''}${fmt(g.lv, 2)}</td><td style="text-align:right">${g.dg ? Math.round(g.frac * 100) + ' %' : fmt(g.dok, 2)}</td><td class="${g.vg ? '' : 'good'}">${g.vg ? 'ja' : 'nein'}</td><td style="text-align:right">${fmt(g.wfl)} m²</td></tr>`).join('') +
+    `</table><p class="note"><b>${nvg} Vollgeschoss${nvg === 1 ? '' : 'e'}</b>${r.vgMax != null ? ' (zulässig ' + r.vgMax + ')' : ''} · Wohnfläche nach WoFlV ≈ <b>${fmt(wfl)} m²</b>${extra.length ? ' – davon ' + fmt(sum(extra.map(g => g.wfl))) + ' m² in Geschossen, die nicht als Vollgeschoss zählen (' + extra.map(g => g.name).join(', ') + '): mehr Wohnfläche ohne zusätzliches Vollgeschoss, ohne Anrechnung auf die GFZ.' : ''}</p>
+    <p class="note">${esc(lboName())}: Vollgeschoss, wenn die Deckenoberkante im Mittel mehr als ${fmt(v[0], 2)} m über dem Gelände liegt; Dachgeschoss, wenn es auf mehr als ${Math.round(v[2] * 100)} % der Fläche ${fmt(v[1], 2)} m hoch ist. Aufenthaltsräume brauchen ${fmt(v[3], 2)} m lichte Höhe. Höhen relativ zum mittleren Gelände am Gebäude${hasSlope() ? ` (Gelände am Haus: ${fmt(si.zmin - si.zm, 2)} bis +${fmt(si.zmax - si.zm, 2)} m)` : ''}. EG-Fußboden ${si.auto ? 'automatisch' : 'manuell'} auf ${fmt(si.ffb, 2)} m${si.auto && si.ugAuf ? ' – so hoch wie möglich, ohne dass das Untergeschoss zum Vollgeschoss wird' : ''}.</p>
+    <p class="note">Vereinfachte Auswertung der Landesbauordnung, ohne Gewähr. Geländehöhen und Bezugspunkte legt der Vermesser bzw. der Bebauungsplan fest.</p>`;
+}
+function renderTerrain() {
+  const t = terr(); if (document.activeElement !== $('tSlope')) $('tSlope').value = fmt(t.slope, 1).replace(',', '.');
+  const dirs = [...$('tDir').options].map(o => +o.value), near = dirs.reduce((a, d) => Math.abs(normAng(d - t.dir)) < Math.abs(normAng(a - t.dir)) ? d : a, dirs[0]);
+  $('tDir').value = String(near);
+  $('bTerrain').hidden = !hasServer;
+  $('tNote').textContent = (t.src ? 'Quelle: ' + t.src + '. ' : '') + (t.grid ? 'Geländeraster ' + t.grid.z.length + ' × ' + t.grid.z.length + ' Punkte im Abstand ' + t.grid.step + ' m. ' : '') +
+    (hasSlope() ? `Gefälle ${fmt(t.slope, 1)} % nach ${$('tDir').selectedOptions[0].text} – Höhenunterschied über das Grundstück ca. ${fmt(t.slope / 100 * Math.sqrt(Math.abs(polyArea(S.plot.pts))), 1)} m.` : 'Ebenes Gelände.') + ' Manuell ändern verwirft das Raster und rechnet mit einer geneigten Ebene.';
+}
+$('tSlope').addEventListener('change', e => { pushUndo(); const t = terr(); t.slope = clamp(num(e.target.value), 0, 100); t.grid = null; t.src = 'manuell'; commit(true); });
+$('tDir').addEventListener('change', e => { pushUndo(); const t = terr(); t.dir = +e.target.value; t.grid = null; t.src = 'manuell'; commit(true); });
+async function fetchTerrain(q) {
+  const r = await fetch(GEO + 'gelaende?q=' + encodeURIComponent(q)), j = await r.json();
+  if (!r.ok || j.error) throw new Error(j.error || r.statusText);
+  return j;
+}
+function applyTerrain(j, originShift) {
+  const t = terr(); t.slope = j.neigung; t.dir = j.richtung; t.src = j.quelle; t.hoehe = j.hoehe;
+  t.grid = originShift === false ? null : { step: j.step, k: j.k, z: j.z };
+}
+$('bTerrain').onclick = async () => {
+  const q = S.project?.addr || $('addr').value; if (!q) { toast('Zuerst eine Adresse eingeben (Lage oder Assistent).'); return; }
+  try { const j = await fetchTerrain(q); pushUndo(); applyTerrain(j, S.plot.src === 'live' || S.plot.src === 'mass'); commit(true); toast('Gelände: ' + fmt(j.neigung, 1) + ' % Neigung'); }
+  catch (err) { toast('Gelände-Abruf fehlgeschlagen: ' + (err.message || err)); }
+};
+$('bAddUG').onclick = () => {
+  if (S.floors.some(isUGName)) { toast('Es gibt bereits ein Untergeschoss.'); return; }
+  pushUndo(); S.floors.unshift('UG'); S.rooms.forEach(r => r.floor++); S.plans = {}; disp = {}; S.cur = 0;
+  recompute(); applyGen(generateAll()); commit(); toast('UG hinzugefügt – Räume über den Raumtabelle ins UG legen.');
+};
+$('bAddDG').onclick = () => {
+  if (S.floors.some(isDGName)) { toast('Es gibt bereits ein Dachgeschoss.'); return; }
+  if (R().roof === 'flach') { toast('Bei Flachdach: weiteres Geschoss als Staffelgeschoss über „+ Geschoss“.'); return; }
+  pushUndo(); S.floors.push('DG'); S.cur = S.floors.length - 1; recompute(); applyGen(generateAll()); commit();
+};
+
+/* ================= 3D-Ansicht (eigener Z-Buffer-Renderer, ohne Bibliothek) ================= */
+const v3 = { on: false, yaw: -2.2, pitch: 0.42, dist: 0, dirty: false, low: false };
+const c3 = $('c3'), g3 = c3.getContext('2d');
+const hex3 = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+function scene3D() {
+  const T = [], dm = dimsFor(S.b, S.plans), si = siteInfo(S.b, dm), b = S.b, r = R(), t = b.wOut;
+  const P = (x, y, z) => [x, -y, z]; // Welt: x Ost, y Nord, z Höhe (m über mittlerem Gelände am Haus)
+  const tz = (x, y) => terrZ(x, y) - si.zm;
+  let id = 2;
+  const tri = (a, b2, c, col, i) => T.push({ p: [a, b2, c], col, id: Math.abs(i), ctx: i < 0 });
+  const quad = (a, b2, c, d, col, i) => { tri(a, b2, c, col, i); tri(a, c, d, col, i); };
+  // Gelände
+  const pts = S.plot.pts.concat(cornersFor(b, dm)), xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+  const x0 = Math.min(...xs) - 10, x1 = Math.max(...xs) + 10, y0 = Math.min(...ys) - 10, y1 = Math.max(...ys) + 10;
+  const n = Math.min(56, Math.max(16, Math.ceil(Math.max(x1 - x0, y1 - y0) / 1.2))), dx = (x1 - x0) / n, dy = (y1 - y0) / n, bf = baufenster();
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const xa = x0 + i * dx, ya = y0 + j * dy, cx = xa + dx / 2, cy = ya + dy / 2;
+    const col = S.plot.pts.length >= 3 && inPoly(cx, cy, S.plot.pts) ? (bf.length >= 3 && inPoly(cx, cy, bf) ? [170, 198, 140] : [154, 186, 124]) : [196, 206, 182];
+    const A = P(xa, ya, tz(xa, ya)), B = P(xa + dx, ya, tz(xa + dx, ya)), C = P(xa + dx, ya + dy, tz(xa + dx, ya + dy)), D = P(xa, ya + dy, tz(xa, ya + dy));
+    quad(A, B, C, D, col, 1);
+  }
+  // Nachbargebäude
+  for (const pl of S.ctx.polys || []) if (pl.kind === 'gebaeude' && pl.pts.length >= 3 && pl.pts.every(p => p[0] > x0 && p[0] < x1 && p[1] > y0 && p[1] < y1) && Math.min(...pl.pts.map(p => Math.hypot(p[0] - b.cx, p[1] - b.cy))) < 30) {
+    const zz = pl.pts.map(p => tz(p[0], p[1])), zb = Math.min(...zz) - 0.3, zt = sum(zz) / zz.length + 6.5, k = -(id++);
+    pl.pts.forEach((p, i) => { const q = pl.pts[(i + 1) % pl.pts.length]; quad(P(p[0], p[1], zb), P(q[0], q[1], zb), P(q[0], q[1], zt), P(p[0], p[1], zt), [232, 230, 226], k); });
+    for (let i = 1; i < pl.pts.length - 1; i++) tri(P(...pl.pts[0], zt), P(...pl.pts[i], zt), P(...pl.pts[i + 1], zt), [180, 176, 170], k);
+  }
+  // Gebäude
+  const W = (x, y, z) => { const w = l2w(x, y, dm, b); return P(w[0], w[1], z); };
+  const oc = [[-t, -t], [dm.W + t, -t], [dm.W + t, dm.D + t], [-t, dm.D + t]];
+  const top = S.floors.length - 1, dg = isDG(top), wallCol = hex3('#f1eee8'), baseCol = hex3('#b9b5ad');
+  const zLow = Math.min(...oc.map(([x, y]) => { const w = l2w(x, y, dm, b); return tz(w[0], w[1]); })) - 0.4;
+  S.floors.forEach((_, f) => {
+    const zb = f === 0 ? si.level(0) - 0.3 : si.level(f) - 0.3, zt = f === top ? (dg ? si.level(f) + (r.knie ?? 1) : si.level(f) + r.hFloor - 0.3) : si.level(f + 1) - 0.3, k = id++;
+    for (let i = 0; i < 4; i++) { const a = oc[i], c = oc[(i + 1) % 4]; quad(W(a[0], a[1], zb), W(c[0], c[1], zb), W(c[0], c[1], zt), W(a[0], a[1], zt), wallCol, k); }
+    if (f === 0) { const k2 = id++; for (let i = 0; i < 4; i++) { const a = oc[i], c = oc[(i + 1) % 4]; quad(W(a[0], a[1], zLow), W(c[0], c[1], zLow), W(c[0], c[1], zb), W(a[0], a[1], zb), baseCol, k2); } }
+    if (f < top || !dg) { const k3 = id++, zs = zt, zs2 = zt + 0.3; for (let i = 0; i < 4; i++) { const a = oc[i], c = oc[(i + 1) % 4]; quad(W(a[0], a[1], zs), W(c[0], c[1], zs), W(c[0], c[1], zs2), W(a[0], a[1], zs2), [228, 224, 216], k3); } }
+    // Fenster und Haustür
+    const an = AN[f]; if (!an) return;
+    const ops = an.windows.map(w => ({ ...w, col: [70, 92, 110] })).concat(an.entrance ? [{ ...an.entrance, sill: 0, head: 2.2, col: [92, 64, 44] }] : []);
+    const g = dg && f === top ? dgGeom(dm) : null, tp = Math.tan(rad(r.pitch));
+    for (const w of ops) {
+      const k4 = id++, lv = si.level(f), e = 0.03;
+      if (w.type === 'Dachflächenfenster' && g) {
+        const d0 = Math.max(0.05, (w.sill - g.kn) / tp), d1 = Math.max(d0 + 0.3, (w.head - g.kn) / tp), off = 0.34;
+        const at = (s, d) => w.side === 't' ? [s, -t + d] : w.side === 'b' ? [s, dm.D + t - d] : w.side === 'l' ? [-t + d, s] : [dm.W + t - d, s];
+        const zz = d => lv + g.kn + 0.3 + tp * d + off - 0.3 + 0.04;
+        const A = at(w.s0, d0), B = at(w.s1, d0), C = at(w.s1, d1), D = at(w.s0, d1);
+        quad(W(A[0], A[1], zz(d0)), W(B[0], B[1], zz(d0)), W(C[0], C[1], zz(d1)), W(D[0], D[1], zz(d1)), [60, 80, 98], k4);
+        continue;
+      }
+      const at = s => w.side === 't' ? [s, -t - e] : w.side === 'b' ? [s, dm.D + t + e] : w.side === 'l' ? [-t - e, s] : [dm.W + t + e, s];
+      const A = at(w.s0), B = at(w.s1), z0 = lv + w.sill, z1 = lv + w.head;
+      quad(W(A[0], A[1], z0), W(B[0], B[1], z0), W(B[0], B[1], z1), W(A[0], A[1], z1), w.col, k4);
+    }
+  });
+  // Dach
+  const zw = dg ? si.level(top) + (r.knie ?? 1) : si.level(top) + r.hFloor, zt = zw + (r.roof === 'flach' ? 0 : 0.12), o = 0.5, tp = Math.tan(rad(r.pitch));
+  const roofCol = (r.stil === 'modern' || r.roof === 'flach') ? hex3('#5b6068') : hex3('#a0533f');
+  const X0 = -t - o, X1 = dm.W + t + o, Y0 = -t - o, Y1 = dm.D + t + o, along = dm.W >= dm.D;
+  if (r.roof === 'flach') {
+    const k = id++; quad(W(-t, -t, zt + 0.35), W(dm.W + t, -t, zt + 0.35), W(dm.W + t, dm.D + t, zt + 0.35), W(-t, dm.D + t, zt + 0.35), roofCol, k);
+    const k2 = id++; for (let i = 0; i < 4; i++) { const a = oc[i], c = oc[(i + 1) % 4]; quad(W(a[0], a[1], zt), W(c[0], c[1], zt), W(c[0], c[1], zt + 0.35), W(a[0], a[1], zt + 0.35), wallCol, k2); }
+  } else if (r.roof === 'pult') {
+    const ze = zt - o * tp, zh = zt + (dm.D + 2 * t) * tp, zh2 = zh + o * tp, k = id++;
+    quad(W(X0, Y0, ze), W(X1, Y0, ze), W(X1, Y1, zh2), W(X0, Y1, zh2), roofCol, k);
+    const kw = id++;
+    tri(W(-t, -t, zt), W(-t, dm.D + t, zt), W(-t, dm.D + t, zh), wallCol, kw); tri(W(dm.W + t, -t, zt), W(dm.W + t, dm.D + t, zt), W(dm.W + t, dm.D + t, zh), wallCol, kw);
+    quad(W(-t, dm.D + t, zt), W(dm.W + t, dm.D + t, zt), W(dm.W + t, dm.D + t, zh), W(-t, dm.D + t, zh), wallCol, id++);
+  } else {
+    const span = (along ? dm.D : dm.W) + 2 * t, zr = zt + span / 2 * tp, ze = zt - o * tp;
+    if (r.roof === 'walm') {
+      const hw = span / 2 + o, k1 = id++, k2 = id++, k3 = id++, k4 = id++;
+      if (along) {
+        const xm = (dm.W + 2 * t) / 2 - t, rl = Math.max(0, (dm.W + 2 * t) - span) / 2, ym = dm.D / 2, ra = xm - rl, rb = xm + rl;
+        quad(W(X0, Y0, ze), W(X1, Y0, ze), W(rb, ym, zr), W(ra, ym, zr), roofCol, k1); quad(W(X1, Y1, ze), W(X0, Y1, ze), W(ra, ym, zr), W(rb, ym, zr), roofCol, k2);
+        tri(W(X0, Y1, ze), W(X0, Y0, ze), W(ra, ym, zr), roofCol, k3); tri(W(X1, Y0, ze), W(X1, Y1, ze), W(rb, ym, zr), roofCol, k4);
+      } else {
+        const ym = (dm.D + 2 * t) / 2 - t, rl = Math.max(0, (dm.D + 2 * t) - span) / 2, xm = dm.W / 2, ra = ym - rl, rb = ym + rl;
+        quad(W(X0, Y1, ze), W(X0, Y0, ze), W(xm, ra, zr), W(xm, rb, zr), roofCol, k1); quad(W(X1, Y0, ze), W(X1, Y1, ze), W(xm, rb, zr), W(xm, ra, zr), roofCol, k2);
+        tri(W(X0, Y0, ze), W(X1, Y0, ze), W(xm, ra, zr), roofCol, k3); tri(W(X1, Y1, ze), W(X0, Y1, ze), W(xm, rb, zr), roofCol, k4);
+      }
+      void hw;
+    } else if (along) {
+      const ym = dm.D / 2, k1 = id++, k2 = id++, kg = id++;
+      quad(W(X0, Y0, ze), W(X1, Y0, ze), W(X1, ym, zr), W(X0, ym, zr), roofCol, k1); quad(W(X1, Y1, ze), W(X0, Y1, ze), W(X0, ym, zr), W(X1, ym, zr), roofCol, k2);
+      tri(W(-t, -t, zt), W(-t, dm.D + t, zt), W(-t, ym, zr - 0.05), wallCol, kg); tri(W(dm.W + t, -t, zt), W(dm.W + t, dm.D + t, zt), W(dm.W + t, ym, zr - 0.05), wallCol, kg);
+    } else {
+      const xm = dm.W / 2, k1 = id++, k2 = id++, kg = id++;
+      quad(W(X0, Y1, ze), W(X0, Y0, ze), W(xm, Y0, zr), W(xm, Y1, zr), roofCol, k1); quad(W(X1, Y0, ze), W(X1, Y1, ze), W(xm, Y1, zr), W(xm, Y0, zr), roofCol, k2);
+      tri(W(-t, -t, zt), W(dm.W + t, -t, zt), W(xm, -t, zr - 0.05), wallCol, kg); tri(W(-t, dm.D + t, zt), W(dm.W + t, dm.D + t, zt), W(xm, dm.D + t, zr - 0.05), wallCol, kg);
+    }
+  }
+  const lines = [];
+  if (hasSlope()) { // Höhenlinien (Marching Squares)
+    const zs = [], m = n; for (let j = 0; j <= m; j++) { zs.push([]); for (let i = 0; i <= m; i++) zs[j].push(tz(x0 + i * dx, y0 + j * dy)); }
+    const all = zs.flat(), lo = Math.min(...all), hi = Math.max(...all), st = hi - lo > 12 ? 2 : hi - lo > 5 ? 1 : 0.5;
+    for (let lv = Math.ceil(lo / st) * st; lv <= hi; lv += st) for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) {
+      const c4 = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]], seg = [];
+      for (let e2 = 0; e2 < 4; e2++) { const [ia, ja] = c4[e2], [ib2, jb] = c4[(e2 + 1) % 4], za = zs[ja][ia], zb2 = zs[jb][ib2];
+        if ((za - lv) * (zb2 - lv) < 0) { const u = (lv - za) / (zb2 - za), X = x0 + (ia + (ib2 - ia) * u) * dx, Y = y0 + (ja + (jb - ja) * u) * dy; seg.push(P(X, Y, lv + 0.03)); } }
+      if (seg.length >= 2) lines.push({ pts: seg.slice(0, 2), col: Math.abs(lv / st % 5) < 1e-6 ? '#5f7a4b' : '#86a06f', w: 1, open: 1 });
+    }
+  }
+  if (S.plot.pts.length >= 3) lines.push({ pts: S.plot.pts.map(p => P(p[0], p[1], tz(p[0], p[1]) + 0.06)), col: '#7a3b2e', w: 2 });
+  if (bf.length >= 3) lines.push({ pts: bf.map(p => P(p[0], p[1], tz(p[0], p[1]) + 0.06)), col: '#0b5d63', w: 1.2, dash: [6, 4] });
+  const c = [S.b.cx, S.b.cy], hTop = zt + (r.roof === 'flach' ? 0 : (Math.min(dm.Wo, dm.Do) / 2) * tp);
+  return { T, lines, target: [c[0], -c[1], hTop / 2], size: Math.max(dm.Wo, dm.Do, 12), si };
+}
+function render3D() {
+  v3.dirty = false; if (!v3.on) return;
+  const rc = c3.getBoundingClientRect(), k = v3.low ? 0.6 : Math.min(devicePixelRatio || 1, 1.5), w = Math.max(50, Math.round(rc.width * k)), h = Math.max(50, Math.round(rc.height * k));
+  if (c3.width !== w || c3.height !== h) { c3.width = w; c3.height = h; }
+  const sc = scene3D();
+  if (!v3.dist) { // Startansicht: von der Talseite (sonst von Süden), leicht erhöht
+    v3.dist = sc.size * 3.2; const d = hasSlope() ? rad(terr().dir) : Math.PI / 2;
+    v3.yaw = Math.atan2(-Math.sin(d), Math.cos(d)) + 0.5; v3.pitch = 0.5;
+  }
+  const cp = Math.cos(v3.pitch), eye = [sc.target[0] + v3.dist * cp * Math.cos(v3.yaw), sc.target[1] + v3.dist * cp * Math.sin(v3.yaw), sc.target[2] + v3.dist * Math.sin(v3.pitch)];
+  const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], nrm = a => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+  const fw = nrm(sub(sc.target, eye)), rt = nrm(cross(fw, [0, 0, 1])), up = cross(rt, fw), foc = h / (2 * Math.tan(rad(22)));
+  const proj = p => { const d = sub(p, eye), z = dot(d, fw); return [w / 2 + dot(d, rt) / z * foc, h / 2 - dot(d, up) / z * foc, z]; };
+  const img = g3.createImageData(w, h), px = img.data, zb = new Float32Array(w * h), ib = new Int32Array(w * h), cb = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) { const s = y / h, cr = 214 + 26 * s, cg = 228 + 16 * s, cb = 236 + 10 * s; for (let x = 0; x < w; x++) { const i = (y * w + x) * 4; px[i] = cr; px[i + 1] = cg; px[i + 2] = cb; px[i + 3] = 255; } }
+  const Lt = nrm([-0.45, -0.55, 0.75]);
+  for (const t of sc.T) {
+    const a = proj(t.p[0]), b = proj(t.p[1]), c = proj(t.p[2]);
+    if (a[2] < 0.3 || b[2] < 0.3 || c[2] < 0.3) continue;
+    let n = nrm(cross(sub(t.p[1], t.p[0]), sub(t.p[2], t.p[0])));
+    if (dot(n, sub(eye, t.p[0])) < 0) n = [-n[0], -n[1], -n[2]];
+    const lam = 0.62 + 0.38 * Math.max(0, dot(n, Lt)), cr = t.col[0] * lam, cg = t.col[1] * lam, cb = t.col[2] * lam;
+    const minX = Math.max(0, Math.floor(Math.min(a[0], b[0], c[0]))), maxX = Math.min(w - 1, Math.ceil(Math.max(a[0], b[0], c[0])));
+    const minY = Math.max(0, Math.floor(Math.min(a[1], b[1], c[1]))), maxY = Math.min(h - 1, Math.ceil(Math.max(a[1], b[1], c[1])));
+    const area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]); if (Math.abs(area) < 1e-9) continue;
+    const ia = 1 / a[2], ibz = 1 / b[2], ic = 1 / c[2];
+    for (let y = minY; y <= maxY; y++) {
+      const py = y + 0.5;
+      for (let x = minX; x <= maxX; x++) {
+        const pxx = x + 0.5;
+        const w0 = ((b[0] - pxx) * (c[1] - py) - (b[1] - py) * (c[0] - pxx)) / area, w1 = ((c[0] - pxx) * (a[1] - py) - (c[1] - py) * (a[0] - pxx)) / area, w2 = 1 - w0 - w1;
+        if (w0 < -1e-6 || w1 < -1e-6 || w2 < -1e-6) continue;
+        if (t.ctx && ((x + y) & 1)) continue; // Nachbargebäude halbtransparent
+        const iz = w0 * ia + w1 * ibz + w2 * ic, k2 = y * w + x;
+        if (iz <= zb[k2] * (1 + (t.id > 1 ? 2e-4 : 0))) continue;
+        zb[k2] = iz; ib[k2] = t.id; cb[k2] = t.ctx ? 1 : 0; const q = k2 * 4; px[q] = cr; px[q + 1] = cg; px[q + 2] = cb;
+      }
+    }
+  }
+  for (let y = 0; y < h - 1; y++) for (let x = 0; x < w - 1; x++) { // Kanten: Flächenwechsel an Gebäuden
+    const k2 = y * w + x; if (cb[k2] || cb[k2 + 1] || cb[k2 + w]) continue; const a = ib[k2], r2 = ib[k2 + 1], d = ib[k2 + w];
+    if ((a !== r2 && Math.max(a, r2) > 1) || (a !== d && Math.max(a, d) > 1)) { const q = k2 * 4; px[q] *= 0.45; px[q + 1] *= 0.45; px[q + 2] *= 0.45; }
+  }
+  for (const l of sc.lines) { // Linien auf dem Gelände mit Tiefentest
+    const col = hex3(l.col), rr = Math.max(1, Math.round(l.w * k * 0.75)), ring = l.open ? l.pts : l.pts.concat([l.pts[0]]);
+    let run = 0;
+    for (let i = 0; i < ring.length - 1; i++) {
+      const A = ring[i], B = ring[i + 1], pa = proj(A), pb = proj(B); if (pa[2] < 0.3 || pb[2] < 0.3) continue;
+      const nS = Math.max(2, Math.ceil(Math.hypot(pb[0] - pa[0], pb[1] - pa[1])));
+      for (let s2 = 0; s2 <= nS; s2++, run++) {
+        if (l.dash && (run % 10) > 5) continue;
+        const u = s2 / nS, iz = (1 - u) / pa[2] + u / pb[2], x = Math.round(pa[0] + (pb[0] - pa[0]) * u), y = Math.round(pa[1] + (pb[1] - pa[1]) * u);
+        for (let oy = -rr + 1; oy < rr; oy++) for (let ox = -rr + 1; ox < rr; ox++) {
+          const X = x + ox, Y = y + oy; if (X < 0 || Y < 0 || X >= w || Y >= h) continue;
+          const k2 = Y * w + X; if (iz < zb[k2] * 0.995 && ib[k2] !== 1) continue;
+          const q = k2 * 4; px[q] = col[0]; px[q + 1] = col[1]; px[q + 2] = col[2];
+        }
+      }
+    }
+  }
+  g3.putImageData(img, 0, 0);
+  g3.save();
+  const sb = ($('status').offsetHeight || 30) * k, t = terr(), cx = w - 34 * k, cy = h - sb - 40 * k; // Nordpfeil
+  const nd = proj([sc.target[0], sc.target[1] + 10, sc.target[2]]), c0 = proj(sc.target), ang = Math.atan2(nd[1] - c0[1], nd[0] - c0[0]);
+  g3.translate(cx, cy); g3.rotate(ang + Math.PI / 2); g3.fillStyle = '#1d2327'; g3.beginPath(); g3.moveTo(0, -14 * k); g3.lineTo(7 * k, 8 * k); g3.lineTo(0, 3 * k); g3.lineTo(-7 * k, 8 * k); g3.closePath(); g3.fill();
+  g3.rotate(-(ang + Math.PI / 2)); g3.font = `${11 * k}px Inter, sans-serif`; g3.fillText('N', -4 * k, 26 * k); g3.restore();
+  g3.fillStyle = '#1d2327'; g3.font = `${12 * k}px Inter, sans-serif`;
+  const lab = (hasSlope() ? 'Gelände ' + fmt(t.slope, 1) + ' % · ' : 'Ebenes Gelände · ') + S.floors.join(' / ') + ' · ' + geschosse().filter(g => g.vg).length + ' Vollgeschoss(e)';
+  g3.fillText(lab, 14 * k, h - sb - 30 * k);
+  g3.fillStyle = '#5b6266'; g3.font = `${11 * k}px Inter, sans-serif`; g3.fillText(w / k < 520 ? 'Ziehen: drehen · 2 Finger: zoomen' : 'Ziehen: drehen · Zwei Finger / Mausrad: zoomen · Doppeltippen: zurücksetzen', 14 * k, h - sb - 14 * k);
+}
+function want3D() { if (v3.on && !v3.dirty) { v3.dirty = true; requestAnimationFrame(render3D); } }
+function set3D(on) {
+  v3.on = on; c3.hidden = !on; $('b3d').classList.toggle('on', on); $('hint').style.display = on ? 'none' : '';
+  if (on) want3D();
+}
+$('b3d').onclick = () => set3D(!v3.on);
+$('b3d2').onclick = () => set3D(true);
+{
+  const pts = new Map(); let pinch = 0, lastTap = 0;
+  c3.addEventListener('pointerdown', e => {
+    c3.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]);
+    if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = Math.hypot(a[0] - b[0], a[1] - b[1]); }
+    const now = Date.now(); if (now - lastTap < 300 && pts.size === 1) { v3.dist = 0; want3D(); } lastTap = now;
+  });
+  c3.addEventListener('pointermove', e => {
+    if (!pts.has(e.pointerId)) return; const p = pts.get(e.pointerId), dx = e.clientX - p[0], dy = e.clientY - p[1];
+    pts.set(e.pointerId, [e.clientX, e.clientY]); v3.low = true;
+    if (pts.size === 1) { v3.yaw -= dx * 0.008; v3.pitch = clamp(v3.pitch + dy * 0.006, 0.05, 1.45); }
+    else if (pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) v3.dist = clamp(v3.dist * pinch / d, 8, 400); pinch = d; }
+    want3D();
+  });
+  const up = e => { pts.delete(e.pointerId); if (!pts.size) { v3.low = false; want3D(); } pinch = 0; };
+  c3.addEventListener('pointerup', up); c3.addEventListener('pointercancel', up);
+  c3.addEventListener('wheel', e => { e.preventDefault(); v3.dist = clamp(v3.dist * Math.exp(e.deltaY * 0.001), 8, 400); want3D(); }, { passive: false });
+}
+
+const GEO = /^https?:/.test(location.protocol) ? '/api/geo/' : 'api/geo/';
 /* ================= Assistent: Schritt für Schritt vom Grundstück zum Grundriss ================= */
 /* Bundesland aus der Postleitzahl (Leitregionen, mit Ausnahmen an Landesgrenzen) */
 const PLZ2 = { '01': 'SN', '02': 'SN', '03': 'BB', '04': 'SN', '06': 'ST', '07': 'TH', '08': 'SN', '09': 'SN', '10': 'BE', '12': 'BE', '13': 'BE', '14': 'BB', '15': 'BB', '16': 'BB', '17': 'MV', '18': 'MV', '19': 'MV',
@@ -2247,6 +2760,13 @@ function programFor(pj) {
   for (let i = 1; i <= pj.office; i++) add(pj.office > 1 ? 'Arbeiten ' + i : 'Arbeiten', 10, i === 1 ? 0 : up);
   if (pj.guest) add('Gast', 11, 0);
   if (!one) add('Abstellraum', 2.5, 1);
+  if (!one && hangOn(pj)) { // Hanggeschoss: Nebenräume und flexible Räume ins UG (f = -1)
+    for (const c of r) if (/^(Gast|Arbeiten( 1)?|Hauswirtschaft)$/.test(c[0])) c[2] = -1;
+    if (r.some(c => c[0] === 'Gast')) add('Duschbad UG', 4, -1);
+    if (sum(r.filter(c => c[2] === -1).map(c => c[1])) < 30) add('Hobby', 14, -1);
+    add('Technik', 5, -1);
+    return r;
+  }
   if (!one) for (let k = 0; k < 4; k++) { // Geschosse ausgleichen: flexible Räume (Gast, Arbeiten, Zimmer) verlegen
     const sf = f => sum(r.filter(x => x[2] === f).map(x => x[1])), d = sf(0) - sf(1), from = d > 0 ? 0 : 1;
     let best = null;
@@ -2268,9 +2788,14 @@ function floorsFor(pj, nuf) {
     if (pj.typ === 'wohnung' || n >= (vg ?? 3)) { fits = false; break; }
     n++; why.push('Grundfläche passt sonst nicht ins Baufenster' + (R().grzMax != null ? ' / unter die GRZ' : '') + ' → ' + n + ' Geschosse');
   }
+  if (hangOn(pj)) why.push('plus Hanggeschoss');
   return { n, why, fits };
 }
 let PJ = null, wizStep = 0, wizPick = false;
+const WDIRS = [['-90', 'Norden'], ['-45', 'Nordosten'], ['0', 'Osten'], ['45', 'Südosten'], ['90', 'Süden'], ['135', 'Südwesten'], ['180', 'Westen'], ['-135', 'Nordwesten']];
+const dirName = d => WDIRS.reduce((a, x) => Math.abs(normAng(+x[0] - d)) < Math.abs(normAng(+a[0] - d)) ? x : a)[1];
+const hangOn = pj => pj.typ !== 'wohnung' && (pj.hang ?? terr().slope >= 10);
+const stilOf = pj => pj.stil || (pj.typ === 'bung' ? 'bungalow' : 'klassisch');
 const WIZ = ['Grundstück', 'Bebauungsplan', 'Haushalt', 'Entwurfsziel', 'Zusammenfassung'];
 function openWiz(step) { PJ = PJ || S.project || defaultProject(); if (step != null) wizStep = step; $('wiz').style.display = 'flex'; renderWiz(); }
 function closeWiz() { $('wiz').style.display = 'none'; }
@@ -2287,6 +2812,9 @@ function wizBody() {
   if (wizStep === 0) return `<p class="note">Wo soll gebaut werden? Aus der Adresse ergeben sich Bundesland, Bauordnung und – mit laufendem Server – das amtliche Flurstück.</p>
     <div class="row"><input type="search" data-w="addr" id="wAddr" value="${esc(pj.addr)}" placeholder="Straße Nr., PLZ Ort" style="flex:1"><button class="btn pri" id="wFind">Übernehmen</button></div>
     <div id="wLand">${wizLandNote()}</div>
+    <p class="note" style="margin-top:14px"><b>Gelände</b> – ${terr().src ? esc(terr().src) + ': ' : ''}${hasSlope() ? fmt(terr().slope, 1) + ' % Gefälle nach ' + dirName(terr().dir) : 'eben'}${hasServer ? '' : ' (mit laufendem Server automatisch aus dem Geländemodell)'}</p>
+    <div class="row"><label class="f" style="flex:1"><span>Hangneigung (%)</span><input type="number" data-tw="slope" min="0" max="100" step="0.5" value="${+fmt(terr().slope, 1).replace(',', '.')}"></label>
+    <label class="f" style="flex:1"><span>Gefälle nach</span><select data-tw="dir">${WDIRS.map(([v, t]) => `<option value="${v}" ${dirName(terr().dir) === t ? 'selected' : ''}>${t}</option>`).join('')}</select></label></div>
     <p class="note" style="margin-top:14px"><b>Grundstücksgrenze</b> ${pj.plotInfo ? '– ' + esc(pj.plotInfo) : ''}</p>
     <div class="chips">${hasServer ? ch('plot', 'live', 'Amtliches Flurstück zur Adresse') : ''}${ch('plot', 'datei', 'Datei aus dem Geoportal')}${ch('plot', 'mass', 'Maße eingeben')}${ch('plot', 'none', 'Später festlegen')}</div>
     ${pj.plot === 'mass' ? `<div class="row"><label class="f"><span>Breite an der Straße (m)</span><input type="number" data-w="plotW" min="6" step="0.5" value="${pj.plotW}"></label><label class="f"><span>Tiefe (m)</span><input type="number" data-w="plotD" min="6" step="0.5" value="${pj.plotD}"></label></div>` : ''}
@@ -2311,27 +2839,32 @@ function wizBody() {
     <label class="f"><span>Gästezimmer</span><input type="checkbox" data-w="guest" ${pj.guest ? 'checked' : ''}></label>
     <label class="f"><span>Barrierefrei (Schlafen und Bad im Erdgeschoss)</span><input type="checkbox" data-w="bf" ${pj.bf ? 'checked' : ''}></label>
     <label class="f"><span>Keller</span><input type="checkbox" data-w="keller" ${pj.keller ? 'checked' : ''}></label>
+    ${pj.typ !== 'wohnung' && hasSlope() ? `<label class="f"><span>Hanggeschoss nutzen (UG zum Tal mit Gast, Arbeiten, Technik – zählt bei ≤ ${fmt(vgr()[0], 2)} m Deckenoberkante nicht als Vollgeschoss)</span><input type="checkbox" data-w="hang" ${hangOn(pj) ? 'checked' : ''}></label>` : ''}
     <div class="chips">${ch('kueche', 'offen', 'Offene Küche')}${ch('kueche', 'separat', 'Separate Küche')}</div>
     <div class="card"><b>Raumprogramm · ${fmt(nuf)} m² Nutzfläche · ${fl.n} Geschoss${fl.n > 1 ? 'e' : ''}</b>
       <p class="note">${esc(fl.why.join(' · '))}${fl.fits ? '' : ' – <b class="bad">passt voraussichtlich nicht ins Baufenster</b>'}</p>
-      <table style="font-size:13px">${prog.map(([n, a, f]) => `<tr><td>${esc(n)}</td><td style="text-align:right">${fmt(a)} m²</td><td style="text-align:right;color:var(--mute)">${fn[Math.min(f, fn.length - 1)]}</td></tr>`).join('')}</table>
+      <table style="font-size:13px">${prog.map(([n, a, f]) => `<tr><td>${esc(n)}</td><td style="text-align:right">${fmt(a)} m²</td><td style="text-align:right;color:var(--mute)">${f < 0 ? 'UG' : fn[Math.min(f, fn.length - 1)]}</td></tr>`).join('')}</table>
       <p class="note">Flur und Treppe kommen automatisch dazu. Jeder Raum lässt sich später im Tab „Räume“ ändern.</p></div>`;
   }
   if (wizStep === 3) return `<div class="chips" style="flex-direction:column;align-items:stretch">
     <button class="chip ${pj.ziel === 'frei' ? 'on' : ''}" data-wc="ziel" data-v="frei" style="text-align:left;padding:10px 14px"><b>Schöne Architektur – frei gestalten</b><br><small>Große Fenster, Wohnen über Eck zu Garten und Sonne, großzügige Räume</small></button>
     <button class="chip ${pj.ziel === 'guenstig' ? 'on' : ''}" data-wc="ziel" data-v="guenstig" style="text-align:left;padding:10px 14px"><b>Möglichst günstig bauen</b><br><small>Einfache Statik, Nassräume an einem Strang, kompakt, Fenster nach Bedarf</small></button></div>
+    <p class="note" style="margin-top:12px"><b>Fenster</b> – Größe nach Bauordnung (≥ 1/8), Tageslicht und Raumtiefe; die Form nach Stil:</p>
+    <div class="chips" style="flex-direction:column;align-items:stretch">${Object.entries(WSTIL).map(([k, v]) => `<button class="chip ${stilOf(pj) === k ? 'on' : ''}" data-wc="stil" data-v="${k}" style="text-align:left;padding:8px 14px"><b>${v[0]}</b><br><small>${esc(v[1])}</small></button>`).join('')}</div>
     ${pj.bplan !== 'ja' ? `<label class="f"><span>Dachform</span><select data-r="roof">${[['sattel', 'Satteldach'], ['flach', 'Flachdach'], ['pult', 'Pultdach'], ['walm', 'Walmdach']].map(([v, t]) => `<option value="${v}" ${R().roof === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>` : ''}`;
   const prog = programFor(pj), nuf = sum(prog.map(x => x[1])), fl = floorsFor(pj, nuf), l = pj.land ? LBO[pj.land] : null, r = R();
   bfCache = null; const pa = Math.abs(polyArea(S.plot.pts)), bfA = Math.abs(polyArea(baufenster()));
   const li = [
     ['Grundstück', (pj.addr ? pj.addr + ' · ' : '') + (pj.plot === 'none' ? 'Beispielgrundstück – später festlegen' : fmt(pa) + ' m²' + (pj.plotInfo ? ' (' + pj.plotInfo + ')' : ''))],
+    ['Gelände', hasSlope() ? fmt(terr().slope, 1) + ' % Gefälle nach ' + dirName(terr().dir) + (terr().src ? ' (' + terr().src + ')' : '') : 'eben'],
     ['Baurecht', l ? l[0] + ', ' + l[3] + ' – Abstandsfläche ' + fmt(l[1], 2) + ' H, mind. ' + fmt(l[2], 1) + ' m' : 'Bundesland fehlt'],
     ['Bebauungsplan', pj.bplan === 'ja' ? ['GRZ ' + (r.grzMax ?? '–'), 'GFZ ' + (r.gfzMax ?? '–'), (r.vgMax ?? '–') + ' Vollgeschosse', 'Baugrenze ' + fmt(r.streetMin, 1) + ' m'].join(' · ') : 'keiner – § 34 BauGB'],
     ['Baufenster', pj.plot === 'none' ? '–' : fmt(bfA) + ' m² nach Abzug der Abstände'],
     ['Raumprogramm', prog.length + ' Räume, ' + fmt(nuf) + ' m² + Flur und Treppe'],
-    ['Geschosse', fl.n + ' (' + fl.why.join(', ') + ')'],
+    ['Geschosse', (hangOn(pj) ? 'UG + ' : '') + fl.n + ' (' + fl.why.join(', ') + ')' + (hangOn(pj) ? ' – das UG wird so tief gesetzt, dass es nicht als Vollgeschoss zählt (Deckenoberkante im Mittel ≤ ' + fmt(vgr()[0], 2) + ' m)' : '')],
+    ['Fenster', WSTIL[stilOf(pj)][0] + ' – ' + WSTIL[stilOf(pj)][1]],
     ['Dach', { sattel: 'Satteldach', flach: 'Flachdach', pult: 'Pultdach', walm: 'Walmdach' }[r.roof] + (r.roof !== 'flach' ? ' ' + r.pitch + '°' : '')],
-    ['Ausstattung', [pj.keller ? 'mit Keller' : 'ohne Keller (Bodenplatte)', pj.bf ? 'barrierefrei' : '', pj.kueche === 'offen' ? 'offene Küche' : 'separate Küche'].filter(Boolean).join(', ')],
+    ['Ausstattung', [hangOn(pj) ? 'Hanggeschoss statt Keller' : pj.keller ? 'mit Keller' : 'ohne Keller (Bodenplatte)', pj.bf ? 'barrierefrei' : '', pj.kueche === 'offen' ? 'offene Küche' : 'separate Küche'].filter(Boolean).join(', ')],
     ['Entwurfsziel', pj.ziel === 'guenstig' ? 'Möglichst günstig bauen' : 'Schöne Architektur – frei gestalten']
   ];
   return `<p class="note">Diese Angaben fließen in den Grundriss ein. Alles lässt sich danach in den Tabs ändern.</p>
@@ -2347,11 +2880,16 @@ function renderWiz() {
 function wizAddr() {
   const a = PJ.addr.trim(); if (!a) return;
   const d = landFromAddress(a); if (d) { PJ.land = d.land; PJ.landSrc = d.src; R().land = d.land; } renderWiz();
+  if (hasServer && PJ.plot !== 'live') fetchTerrain(a).then(j => {
+    applyTerrain(j, PJ.plot !== 'datei'); siteCache = null;
+    if (j.land && LBO[j.land] && !/PLZ/.test(PJ.landSrc) ) { PJ.land = j.land; PJ.landSrc = 'erkannt über die amtliche Adresssuche'; R().land = j.land; }
+    if ($('wiz').style.display === 'flex' && wizStep === 0) renderWiz();
+  }).catch(() => { });
 }
 function wizApplyPlot() {
   if (PJ.plot === 'mass') {
     const w = Math.max(6, PJ.plotW), d = Math.max(6, PJ.plotD), pts = [[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]];
-    S.ctx.polys = []; S.plot = { pts, man: [null, null, null, null], kind: ['strasse', 'nachbar', 'nachbar', 'nachbar'], rw: [10, 0, 0, 0] };
+    S.ctx.polys = []; S.plot = { pts, man: [null, null, null, null], kind: ['strasse', 'nachbar', 'nachbar', 'nachbar'], rw: [10, 0, 0, 0], src: 'mass' };
     PJ.plotInfo = fmt(w, 1) + ' × ' + fmt(d, 1) + ' m, Straße an der Breitseite'; bfCache = null;
   }
 }
@@ -2359,13 +2897,14 @@ async function wizLive() {
   if (!PJ.addr.trim()) { toast('Bitte zuerst die Adresse eingeben.'); return; }
   PJ.plotInfo = 'wird abgerufen …'; renderWiz();
   try {
-    const r = await fetch('api/geo/flurstuecke?q=' + encodeURIComponent(PJ.addr) + '&land=' + (PJ.land || R().land)), j = await r.json();
+    const r = await fetch(GEO + 'flurstuecke?q=' + encodeURIComponent(PJ.addr) + '&land=' + (PJ.land || R().land)), j = await r.json();
     if (!r.ok || j.error) throw new Error(j.error || r.statusText);
     if (j.land && LBO[j.land]) { PJ.land = j.land; PJ.landSrc = 'erkannt über die amtliche Adresssuche'; R().land = j.land; }
+    if (j.gelaende) applyTerrain(j.gelaende, true);
     const polys = toLocal(parseGeo(j.gml, '').rings, j.origin); S.ctx.polys = polys;
     const hit = polys.filter(p => p.kind !== 'gebaeude' && inPoly(0, 0, p.pts)).sort((a, b) => Math.abs(polyArea(a.pts)) - Math.abs(polyArea(b.pts)))[0];
     if (!hit) throw new Error('kein Flurstück an der Adresse gefunden');
-    adoptPlot(hit.pts.slice(), hit); PJ.plotInfo = (hit.label || 'Flurstück') + ', ' + fmt(Math.abs(polyArea(hit.pts))) + ' m² – Straßenseite erkannt';
+    hit.live = true; adoptPlot(hit.pts.slice(), hit); PJ.plotInfo = (hit.label || 'Flurstück') + ', ' + fmt(Math.abs(polyArea(hit.pts))) + ' m² – Straßenseite erkannt';
   } catch (err) { PJ.plotInfo = 'Abruf fehlgeschlagen: ' + (err.message || err); }
   renderWiz();
 }
@@ -2376,8 +2915,10 @@ function wizFinish() {
   Object.assign(R(), { land: pj.land || R().land, gart: pj.typ === 'wohnung' ? 'mfh' : 'efh', bf: pj.bf, keller: pj.keller, ziel: pj.ziel });
   if (pj.bplan !== 'ja') Object.assign(R(), { grzMax: null, gfzMax: null, vgMax: null });
   if (pj.bf) { R().flurW = Math.max(R().flurW, 1.2); R().doorW = Math.max(R().doorW, 0.9); }
-  S.floors = ['EG', 'OG', 'DG', '2.OG'].slice(0, fl.n); S.cur = 0; S.plans = {}; disp = {};
-  S.rooms = prog.map(([n, a, f]) => mkRoom(n, a, Math.min(f, fl.n - 1)));
+  const hg = hangOn(pj), sh = hg ? 1 : 0;
+  R().stil = stilOf(pj); if (hg) R().keller = true; R().ffb = null;
+  S.floors = (hg ? ['UG'] : []).concat(['EG', 'OG', 'DG', '2.OG'].slice(0, fl.n)); S.cur = sh; S.plans = {}; disp = {};
+  S.rooms = prog.map(([n, a, f]) => mkRoom(n, a, f < 0 ? 0 : Math.min(f, fl.n - 1) + sh));
   const w = S.rooms.find(r => r.cat === 'wohnen'), k = S.rooms.find(r => r.cat === 'kochen');
   if (w && k && w.floor === k.floor) { w.adj.push(k.id); k.adj.push(w.id); }
   S.b.type = 'zweibund'; S.b.mode = 'auto'; S.project = clone(pj);
@@ -2395,6 +2936,7 @@ $('wizBox').addEventListener('input', e => {
     if (['plotW', 'plotD'].includes(k)) return;
     if (t.type === 'checkbox' || t.tagName === 'SELECT') renderWiz();
   }
+  if (t.dataset.tw) { const tr = terr(); if (t.dataset.tw === 'slope') tr.slope = clamp(num(t.value), 0, 100); else tr.dir = +t.value; tr.grid = null; tr.src = 'eigene Angabe'; siteCache = null; if (t.tagName === 'SELECT') renderWiz(); }
   if (rk) { R()[rk] = t.type === 'number' ? (['grzMax', 'gfzMax', 'vgMax'].includes(rk) ? numOrNull(t.value) : num(t.value)) : t.value; bfCache = null; }
 });
 $('wizBox').addEventListener('change', e => {
@@ -2418,10 +2960,23 @@ $('wizBox').addEventListener('click', e => {
 });
 $('bWiz').onclick = () => { PJ = clone(S.project || defaultProject()); openWiz(0); };
 
+/* ================= App (PWA): installierbar, offline nutzbar ================= */
+let installEvt = null;
+if (/^https?:/.test(location.protocol) && !window.claude) {
+  const base = location.pathname.replace(/\/?$/, '/').replace(/index\.html\/$/, '');
+  const lk = document.createElement('link'); lk.rel = 'manifest'; lk.href = base + 'manifest.webmanifest'; document.head.appendChild(lk);
+  const ic = document.createElement('link'); ic.rel = 'icon'; ic.href = base + 'icon.svg'; document.head.appendChild(ic);
+  const ai = document.createElement('link'); ai.rel = 'apple-touch-icon'; ai.href = base + 'icon.svg'; document.head.appendChild(ai);
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register(base + 'sw.js', { scope: base }).catch(() => { });
+  addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; $('bInstall').hidden = false; });
+  addEventListener('appinstalled', () => { $('bInstall').hidden = true; toast('Als App installiert – startet ab jetzt im eigenen Fenster.'); });
+}
+$('bInstall').onclick = async () => { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice; installEvt = null; $('bInstall').hidden = true; };
+
 /* ================= Start ================= */
 function loadObj(o) {
   S = defaultState(); disp = {};
-  Object.assign(S, { floors: o.floors, cur: o.cur || 0, rooms: o.rooms.filter(r => !isCircName(r.name)), plans: o.plans || {}, b: { ...S.b, ...o.b }, rules: { ...S.rules, ...(o.rules || {}) }, plot: { ...S.plot, ...(o.plot || {}) }, ctx: o.ctx || { polys: [] }, bg: o.bg || null, project: o.project || null });
+  Object.assign(S, { floors: o.floors, cur: o.cur || 0, rooms: o.rooms.filter(r => !isCircName(r.name)), plans: o.plans || {}, b: { ...S.b, ...o.b }, rules: { ...S.rules, ...(o.rules || {}) }, plot: { ...S.plot, ...(o.plot || {}) }, ctx: o.ctx || { polys: [] }, bg: o.bg || null, project: o.project || null, terrain: o.terrain || null });
   S.rooms.forEach(r => { r.adj = r.adj || []; r.via = r.via ?? null; if (!CATS[r.cat]) r.cat = guessCat(r.name); });
   const n = S.plot.pts.length; for (const k of ['man', 'kind', 'rw']) if (!Array.isArray(S.plot[k]) || S.plot[k].length !== n) S.plot[k] = S.plot.pts.map(() => k === 'kind' ? 'nachbar' : k === 'rw' ? 0 : null);
   if (S.cur >= S.floors.length) S.cur = 0;
@@ -2443,7 +2998,7 @@ function start(hotData) {
 }
 new ResizeObserver(() => { const had = W; resize(); if (!had && S) fitView(); }).observe($('stage'));
 // Hilfsfunktion für automatisierte Tests: Bildschirmposition eines Raums
-window.grundrissTest = { pos(id, fx = 0.5, fy = 0.5) { const dm = dimsFor(S.b, S.plans), r = L[S.cur][id]; if (!r) return null; const [x, y] = ws(...l2w(r.x + r.w * fx, r.y + r.h * fy, dm)), b = cv.getBoundingClientRect(); return [b.left + x, b.top + y]; }, rooms: () => S.rooms.map(r => [r.id, r.name]) };
+window.grundrissTest = { pos(id, fx = 0.5, fy = 0.5) { const dm = dimsFor(S.b, S.plans), r = L[S.cur][id]; if (!r) return null; const [x, y] = ws(...l2w(r.x + r.w * fx, r.y + r.h * fy, dm)), b = cv.getBoundingClientRect(); return [b.left + x, b.top + y]; }, rooms: () => S.rooms.map(r => [r.id, r.name]), run: fn => fn({ S, R, recompute, applyGen, generateAll, commit, render3D, geschosse, siteInfo, AN, L }) };
 const hot = window.claude?.hot;
 if (hot?.ready) hot.ready(d => start(d)); else start(hot?.data ?? null);
 }

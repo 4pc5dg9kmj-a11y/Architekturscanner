@@ -127,5 +127,133 @@ def flurstuecke(q: str, land_hint: str | None = None, radius: float = 70.0) -> d
                 errors.append(f"{typ}: {exc}")
     if not parts:
         raise RuntimeError("WFS-Abruf fehlgeschlagen: " + "; ".join(errors))
+    try:
+        terrain = gelaende(g["lat"], g["lon"])
+    except Exception as exc:  # Gelände ist optional
+        terrain = None
+        errors.append(f"Gelände: {exc}")
     return {"gml": "<Sammlung>" + "".join(parts) + "</Sammlung>", "origin": origin, "land": land,
-            "display": g["display"], "warnings": errors}
+            "display": g["display"], "warnings": errors, "gelaende": terrain}
+
+
+# ---------------------------------------------------------------- Gelände
+# Freies Geländemodell: AWS Terrain Tiles (Terrarium-Kodierung, weltweit; in Deutschland aus
+# SRTM/EU-DEM, Auflösung ca. 30 m – für die Hangneigung eines Grundstücks ausreichend, für
+# Höhenkoten nicht: dafür das DGM1 des Landesvermessungsamts verwenden).
+TERRAIN_URL = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"
+_tiles: dict[tuple[int, int, int], list[list[float]]] = {}
+
+
+def _png_rgb(data: bytes) -> list[bytes]:
+    """Minimaler PNG-Decoder für 8-Bit-RGB/RGBA ohne Interlacing (Terrarium-Kacheln)."""
+    import struct
+    import zlib
+    if data[:8] != b"\x89PNG\r\n\x1a\n":
+        raise ValueError("keine PNG-Datei")
+    pos, idat, w = 8, b"", 0
+    while pos < len(data):
+        ln, typ = struct.unpack(">I4s", data[pos:pos + 8])
+        body = data[pos + 8:pos + 8 + ln]
+        if typ == b"IHDR":
+            w, h, depth, ctype, _, _, inter = struct.unpack(">IIBBBBB", body)
+            if depth != 8 or ctype not in (2, 6) or inter:
+                raise ValueError("PNG-Format nicht unterstützt")
+            bpp = 3 if ctype == 2 else 4
+        elif typ == b"IDAT":
+            idat += body
+        pos += 12 + ln
+    raw, stride, rows, prev = zlib.decompress(idat), w * bpp, [], bytearray(w * bpp)
+    for r in range(h):
+        f, line = raw[r * (stride + 1)], bytearray(raw[r * (stride + 1) + 1:(r + 1) * (stride + 1)])
+        for i in range(stride):
+            a = line[i - bpp] if i >= bpp else 0
+            b, c = prev[i], prev[i - bpp] if i >= bpp else 0
+            if f == 1: line[i] = (line[i] + a) & 255
+            elif f == 2: line[i] = (line[i] + b) & 255
+            elif f == 3: line[i] = (line[i] + ((a + b) >> 1)) & 255
+            elif f == 4:
+                p = a + b - c; pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
+                line[i] = (line[i] + (a if pa <= pb and pa <= pc else b if pb <= pc else c)) & 255
+        rows.append(bytes(line) if bpp == 3 else bytes(v for k, v in enumerate(line) if k % 4 != 3))
+        prev = line
+    return rows
+
+
+def _tile(z: int, x: int, y: int) -> list[list[float]]:
+    key = (z, x, y)
+    if key not in _tiles:
+        req = urllib.request.Request(TERRAIN_URL.format(z=z, x=x, y=y), headers={"User-Agent": UA})
+        with urllib.request.urlopen(req, timeout=15) as r:
+            rows = _png_rgb(r.read())
+        _tiles[key] = [[row[i] * 256 + row[i + 1] + row[i + 2] / 256 - 32768 for i in range(0, len(row), 3)] for row in rows]
+        if len(_tiles) > 64:
+            _tiles.pop(next(iter(_tiles)))
+    return _tiles[key]
+
+
+def hoehe(lat: float, lon: float, z: int = 15) -> float:
+    """Geländehöhe (m ü. NN, bilinear interpoliert)."""
+    n = 2 ** z
+    fx = (lon + 180) / 360 * n * 256
+    fy = (1 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2 * n * 256
+    px, py = fx - 0.5, fy - 0.5
+    x0, y0 = math.floor(px), math.floor(py)
+
+    def at(X: int, Y: int) -> float:
+        t = _tile(z, X // 256, Y // 256)
+        return t[Y % 256][X % 256]
+    dx, dy = px - x0, py - y0
+    return (at(x0, y0) * (1 - dx) * (1 - dy) + at(x0 + 1, y0) * dx * (1 - dy)
+            + at(x0, y0 + 1) * (1 - dx) * dy + at(x0 + 1, y0 + 1) * dx * dy)
+
+
+def gelaende(lat: float, lon: float, radius: float = 60.0, step: float = 10.0) -> dict:
+    """Höhenraster um einen Punkt und ausgeglichene Ebene (Hangneigung, Fallrichtung).
+
+    Lokale Koordinaten wie im Grundrissgenerator: x nach Osten, y nach Süden (Meter)."""
+    k = int(radius // step)
+    my = 110540.0
+    mx = 111320.0 * math.cos(math.radians(lat))
+    grid, pts = [], []
+    for j in range(-k, k + 1):
+        row = []
+        for i in range(-k, k + 1):
+            x, y = i * step, j * step
+            h = hoehe(lat - y / my, lon + x / mx)
+            row.append(h)
+            if math.hypot(x, y) <= 40:
+                pts.append((x, y, h))
+        grid.append(row)
+    # Ebene z = a + bx·x + by·y nach kleinsten Quadraten (Grundstücksbereich ±40 m)
+    n = len(pts)
+    sx = sum(p[0] for p in pts); sy = sum(p[1] for p in pts); sz = sum(p[2] for p in pts)
+    sxx = sum(p[0] ** 2 for p in pts); syy = sum(p[1] ** 2 for p in pts); sxy = sum(p[0] * p[1] for p in pts)
+    sxz = sum(p[0] * p[2] for p in pts); syz = sum(p[1] * p[2] for p in pts)
+    # kleines 3x3-Gleichungssystem per Cramerscher Regel
+    m = [[n, sx, sy], [sx, sxx, sxy], [sy, sxy, syy]]
+    v = [sz, sxz, syz]
+
+    def det(a):
+        return (a[0][0] * (a[1][1] * a[2][2] - a[1][2] * a[2][1]) - a[0][1] * (a[1][0] * a[2][2] - a[1][2] * a[2][0])
+                + a[0][2] * (a[1][0] * a[2][1] - a[1][1] * a[2][0]))
+    d = det(m) or 1.0
+    sol = []
+    for c in range(3):
+        mc = [row[:] for row in m]
+        for r in range(3):
+            mc[r][c] = v[r]
+        sol.append(det(mc) / d)
+    a, bx, by = sol
+    slope = math.hypot(bx, by) * 100
+    fall = math.degrees(math.atan2(-by, -bx))  # Richtung bergab in lokalen Koordinaten
+    base = round(a, 2)
+    return {"hoehe": base, "neigung": round(slope, 1), "richtung": round(fall, 1), "step": step, "k": k,
+            "z": [[round(h - base, 2) for h in row] for row in grid],
+            "quelle": "AWS Terrain Tiles (SRTM/EU-DEM, ca. 30 m Raster)"}
+
+
+def gelaende_adresse(q: str) -> dict:
+    g = geocode(q)
+    out = gelaende(g["lat"], g["lon"])
+    out.update({"land": g["land"], "display": g["display"]})
+    return out
