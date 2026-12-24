@@ -81,18 +81,21 @@ _CHANGE_COST = 0.12              # Akkordwechsel muss sich lohnen
 _FOREIGN_COST = 0.07             # je Akkordton ausserhalb der Tonart
 
 
-def chord_sequence(notes: list[QNote], segments: int, length: float,
-                   sharps: int) -> list[str | None]:
-    """Akkord je Abschnitt der Dauer ``length`` (Viertel), als beste Gesamtfolge.
+def chord_sequence(notes: list[QNote], edges: np.ndarray, sharps: int) -> list[str | None]:
+    """Akkord je Abschnitt zwischen ``edges`` (in Vierteln), als beste Gesamtfolge.
 
     Statt jeden Abschnitt einzeln zu raten, wird die ganze Folge gesucht, die
     gut klingt, selten wechselt und moeglichst in der Tonart bleibt (Viterbi).
     """
+    edges = np.asarray(edges, dtype=float)
+    segments = len(edges) - 1
+    if segments < 1:
+        return []
     chroma = np.zeros((segments, 12))
     bass = np.zeros((segments, 12))
     for n in notes:
-        for k in range(max(0, int(n.offset // length)), segments):
-            share = min(n.offset + n.dur, (k + 1) * length) - max(n.offset, k * length)
+        for k in range(max(0, int(np.searchsorted(edges, n.offset, "right")) - 1), segments):
+            share = min(n.offset + n.dur, edges[k + 1]) - max(n.offset, edges[k])
             if share <= 0:
                 break
             weight = share * n.velocity ** 2
@@ -128,13 +131,14 @@ def chord_sequence(notes: list[QNote], segments: int, length: float,
         change = stay[jump] - _CHANGE_COST
         back.append(np.where(stay >= change, np.arange(len(names)), jump))
         total = np.vstack([total, np.maximum(stay, change) + local[k]])
-    if not segments:
-        return []
     path = [int(total[-1].argmax())]
     for step in reversed(back):
         path.append(int(step[path[-1]]))
     path.reverse()
     first = int(np.argmax(size[:, 0] > 0))
+    # Geraeusche vor dem Einsatz ergeben gern einen tonartfremden ersten Akkord
+    if roots[path[first]] not in scale:
+        first = next((k for k in range(first, segments) if path[k] != path[first]), first)
     return [names[c] if k >= first and (size > 0).any() else None
             for k, c in enumerate(path)]
 
@@ -144,4 +148,4 @@ def chord_name(notes: list[QNote], sharps: int) -> str | None:
     if not notes:
         return None
     end = max(n.offset + n.dur for n in notes)
-    return chord_sequence(notes, 1, end, sharps)[0]
+    return chord_sequence(notes, np.array([0.0, end]), sharps)[0]

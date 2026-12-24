@@ -153,7 +153,7 @@ def test_chord_sequence_ignores_passing_notes_and_stays_in_key():
     notes = [QNote(i * 2, 2, p, 0.7) for i, c in enumerate(song) for p in c]
     notes += [QNote(i * 2, 2, c[0] - 12, 0.7) for i, c in enumerate(song)]
     notes += [QNote(0.5, 0.5, 66, 0.5), QNote(3, 0.5, 71, 0.5)]           # Stoertoene
-    assert harmony.chord_sequence(notes, 4, 2, -1) == ["F", "B-", "C", "F"]
+    assert harmony.chord_sequence(notes, [0, 2, 4, 6, 8], -1) == ["F", "B-", "C", "F"]
 
 
 def test_leadsheet_chords_use_accompaniment():
@@ -289,3 +289,70 @@ def test_meter_tempo_and_pickup(bpm, meter, pickup):
 def test_given_tempo_is_used():
     y, notes = _pattern(120, 4, 0)
     assert abs(rhythm.build_grid(y, notes, bpm=60).bpm - 60) < 1.5
+
+
+def _beats(n, gap=0.5):
+    return np.arange(n) * gap
+
+
+def test_bar_tracking_finds_inserted_half_bar():
+    """Eingeschobener 2/4-Takt: Danach muss die "Eins" weiter stimmen."""
+    strength = np.full(162, -0.5)
+    ones = list(range(0, 80, 4)) + list(range(82, 162, 4))      # Takt ab 80 hat nur 2 Schlaege
+    ones.insert(20, 80)
+    strength[ones] = 1.5
+    bars, _ = rhythm.track_bars(strength, 4)
+    lengths = np.diff(bars)
+    assert (lengths == 2).sum() == 1 and set(lengths) == {2, 4}
+    assert bars[0] == 0 and bars[-1] == ones[-1]
+    # Ohne Kurztakt bleibt die Zaehlung starr
+    regular = np.full(160, -0.5)
+    regular[::4] = 1.5
+    assert set(np.diff(rhythm.track_bars(regular, 4)[0])) == {4}
+
+
+def test_irregular_bars_become_time_signature_changes():
+    notes = [QNote(float(i), 1, 60 + i % 5, 0.8) for i in range(14)]
+    sc = score.build_score(score.ScoreSpec(
+        "T", "", 100, 4, "C", 0, staves=[score.StaffSpec("M", notes, "treble", "top")],
+        bars=[(0.0, 4), (4.0, 2), (6.0, 4), (10.0, 4)]))
+    measures = list(sc.parts[0].getElementsByClass("Measure"))
+    assert [m.duration.quarterLength for m in measures] == [4, 2, 4, 4]
+    assert len(sc.recurse().getElementsByClass("ChordSymbol")) > 0
+
+
+def test_offbeat_grid_moves_to_bass_notes():
+    beats = _beats(40)
+    changes = beats[:-1] + 0.25                                  # Bass immer auf "und"
+    assert np.allclose(rhythm._fix_offbeat(beats, changes)[1:], changes)
+    assert np.array_equal(rhythm._fix_offbeat(beats, beats[1:]), beats)
+
+
+def test_sung_notes_prefer_simple_rhythm():
+    grid = rhythm.BeatGrid(_beats(20), 120, 4, 0)
+    sung = [0.0, 0.58, 1.14, 1.5, 1.86, 3.13]                    # gemeint: 0 .5 1 1.5 2 3
+    notes = [Note(t / 2, t / 2 + 0.2, 65, 0.8) for t in sung]
+    assert [n.offset for n in rhythm.quantize(notes, grid, line=True)] == [0, .5, 1, 1.5, 2, 3]
+
+
+def test_second_voice_only_in_duets():
+    from notenscanner.transcribe import Activations, decode_line, decode_second_line, sort_voices
+
+    frames = np.full((800, 88), 0.02)
+    frames[20:400, 67 - 21] = 0.8
+    frames[400:780, 69 - 21] = 0.8
+    act = Activations(frames, np.zeros_like(frames), np.arange(800) * 256 / 22050)
+    first = decode_line(act, 41, 84)
+    assert decode_second_line(act, first, 41, 84) == []
+    frames[20:400, 76 - 21] = 0.7                                # zweite Stimme darueber
+    frames[400:780, 60 - 21] = 0.7                               # und darunter
+    second = decode_second_line(act, first, 41, 84)
+    upper, lower = sort_voices(first, second)
+    assert [n.pitch for n in upper] == [76, 69] and [n.pitch for n in lower] == [67, 60]
+
+
+def test_low_instrument_fills_are_not_sung():
+    from notenscanner.transcribe import drop_fills
+
+    line = [Note(i * 0.5, i * 0.5 + 0.4, p, 0.8) for i, p in enumerate((69, 71, 56, 56, 68, 57))]
+    assert [n.pitch for n in drop_fills(line)] == [69, 71, 68, 57]

@@ -15,7 +15,7 @@ Weiterbearbeiten in MuseScore, Sibelius, Finale, Dorico …) und **MIDI**.
 | 2. Noten erkennen | [Basic-Pitch](https://github.com/spotify/basic-pitch) (Spotify) – neuronales Netz für mehrstimmige Musik, läuft auf der CPU (ONNX) |
 | 3. Geistertöne entfernen | unsichere, leise Noten und aus Obertönen „erratene“ Unteroktaven werden verworfen |
 | 4. Tempo und Schläge | eigenes Beat-Tracking aus Klangänderungen und erkannten Noten; folgt auch Tempo-Schwankungen |
-| 5. Taktart und „die Eins“ | Akzentmuster aus Harmoniewechseln, Basstönen, langen Tönen und lauten Einsätzen → 3/4 oder 4/4, inkl. Auftakt |
+| 5. Taktart und „die Eins“ | Akzentmuster aus Harmoniewechseln, Basstönen, langen Tönen und lauten Einsätzen → 3/4 oder 4/4, inkl. Auftakt. Wandert die „Eins“ im Lied (eingeschobene Kurztakte), wechselt die Taktart an dieser Stelle |
 | 6. Quantisieren | Noten auf Sechzehntel- bzw. Achtelraster (optional Triolen) |
 | 7. Tonart | Vergleich mit Dur-/Moll-Profilen (Kostka/Payne) → Vorzeichen und richtige Schreibweise (ais/b) |
 | 8. Akkordsymbole | beste Gesamtfolge über das ganze Lied (Viterbi), aus der Begleitung, je halbem Takt |
@@ -82,6 +82,7 @@ zum Anhören des Ergebnisses.
 | `--empfindlichkeit 0.6` | höher = nur deutliche Noten, niedriger = mehr Noten |
 | `--min-dauer 120` | kürzere Noten (ms) ignorieren |
 | `--max-stimmen 3` | höchstens 3 Noten pro Akkord (leichter spielbar) |
+| `--ohne-duett` | bei `band`/`gesang` keine zweite Singstimme suchen |
 | `--keine-akkorde` | keine Akkordsymbole |
 | `--kein-pdf` | nur MusicXML + MIDI |
 
@@ -91,10 +92,13 @@ Gemessen an 26 zufällig gezogenen Stücken (Bach, Mozart, Haydn, Beethoven u. a
 die **nicht** zum Einstellen benutzt wurden. Die MP3s wurden mit einem
 Software-Synthesizer aus bekannten Noten erzeugt (Klavier, Streicher,
 Band-Klänge, teils mit Schlagzeug). **Echte Aufnahmen sind schwieriger.** An einem
-echten Pop-Duett stimmten die Tonhöhen gegen ein zweites Messverfahren beim Bass zu
-96 %, beim Sologesang zu 89 % überein; für Duett-Stellen und Rhythmus gibt es keine Messung.
+echten Lied mit Sologesang stimmten 95 % der messbaren Tonhöhen mit einem zweiten
+Verfahren (CREPE) überein, 94 % der gesungenen Zeit waren mit Noten belegt; für
+Duett-Stellen, Rhythmus und Klavier gibt es keine Messung. Zweistimmiger Gesang an zehn
+synthetischen Chorsätzen: 63 % statt 33 % der Noten beider Stimmen gefunden, bei
+Sologesang keine erfundene Zweitstimme.
 
-| | Version 1.0 | Version 1.2 |
+| | Version 1.0 | Version 1.3 |
 |---|---|---|
 | Gesetzte Noten, die stimmen (Precision) | 68 % | 84 % |
 | Gefundene Originalnoten (Recall) | 83 % | 79 % |
@@ -122,8 +126,10 @@ Tipps bei unsauberem Ergebnis:
 - `--raster 8` und `--max-stimmen 3` für ein leichter lesbares Arrangement.
 - Bei zu vielen falschen Tönen `--empfindlichkeit 0.6` oder `0.7`.
 
-Bei **Duetten und Chören** wird im Gesangssystem nur eine Stimme notiert, die
-jeweils deutlichste. Schlagzeug wird nicht notiert.
+Bei **Duetten** steht dort, wo zwei Stimmen zugleich singen, die obere im System
+„Gesang“ und die untere in „Gesang 2“; wer gerade singt, erkennt das Programm nicht.
+Parallelen im Oktavabstand und dritte Stimmen (Chor) fehlen. Kurztakte findet es nur
+in längeren Liedern mit klaren Akkordwechseln. Schlagzeug wird nicht notiert.
 
 ## Hinweis zum Urheberrecht
 

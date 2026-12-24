@@ -32,6 +32,7 @@ async def api_transcribe(
     division: int = Form(4),
     triplets: bool = Form(False),
     chord_symbols: bool = Form(True),
+    duet: bool = Form(True),
     max_poly: int = Form(5),
     sensitivity: float = Form(0.5),
     min_note_ms: float = Form(80),
@@ -56,6 +57,7 @@ async def api_transcribe(
         division=division,
         triplets=triplets,
         chord_symbols=chord_symbols,
+        duet=duet,
         max_poly=max_poly,
         transcribe=TranscribeParams.from_sensitivity(sensitivity, min_note_ms=min_note_ms),
     )

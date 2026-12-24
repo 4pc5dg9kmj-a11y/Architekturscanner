@@ -172,7 +172,7 @@ def decode(act: Activations, params: TranscribeParams) -> list[Note]:
 
 
 def decode_line(act: Activations, low: int, high: int, min_note_ms: float = 110.0,
-                silence: float = 0.3) -> list[Note]:
+                silence: float = 0.2) -> list[Note]:
     """Einstimmige Linie (Gesang, Bass) aus der Modellausgabe lesen.
 
     Gesucht wird der wahrscheinlichste durchgehende Tonhoehenverlauf mit Pausen
@@ -225,20 +225,50 @@ def decode_line(act: Activations, low: int, high: int, min_note_ms: float = 110.
     notes = []
     for a, b, state in line:
         f = state - 1
-        # Wiederholte Silben auf gleicher Tonhoehe trennen
-        cuts, strike = [a], onsets[:, f]
-        for t in range(a + min_len, b - min_len):
-            if (strike[t] >= _REPEAT and strike[t] == strike[t - 3:t + 4].max()
-                    and t - cuts[-1] >= min_len):
+        # Wiederholte Silben auf gleicher Tonhoehe trennen, deutlichste zuerst
+        strike = onsets[:, f]
+        peaks = [t for t in range(a + min_len, b - min_len)
+                 if strike[t] >= _REPEAT and strike[t] == strike[t - 3:t + 4].max()]
+        cuts = [a]
+        for t in sorted(peaks, key=lambda t: -strike[t]):
+            if all(abs(t - c) >= _SYLLABLE for c in cuts):
                 cuts.append(t)
+        cuts.sort()
         for c, d in zip(cuts, cuts[1:] + [b]):
             notes.append(Note(float(act.times[c]), float(act.times[min(d, n - 1)]), low + f,
                               float(frames[c:d, f].mean())))
     return notes
 
 
+def decode_second_line(act: Activations, first: list[Note], low: int, high: int,
+                       min_level: float = 0.45) -> list[Note]:
+    """Zweite Singstimme (Duett) neben der schon gefundenen ersten suchen.
+
+    Die erste Stimme samt Obertoenen wird ausgeblendet, im Rest wieder eine Linie
+    verfolgt. Singen beide im Oktavabstand, bleibt es bei einer Stimme: Das ist
+    von Obertoenen nicht zu unterscheiden.
+    """
+    frames, onsets = act.frames.copy(), act.onsets.copy()
+    for n in first:
+        a, b = np.searchsorted(act.times, [n.start - 0.05, n.end + 0.05])
+        for step in (-24, -12, 0, 12, 19, 24, 28, 31, 36):
+            lane = n.pitch - _LOWEST + step
+            left, right = max(lane - 1, 0), max(lane + 2, 0)
+            frames[a:b, left:right] = 0
+            onsets[a:b, left:right] = 0
+    line = decode_line(Activations(frames, onsets, act.times), low, high, silence=0.4)
+    line = [n for n in line if n.velocity >= min_level]
+    # Vereinzelte Toene sind meist Fehler: Ein Duett dauert laenger
+    middle = np.array([(n.start + n.end) / 2 for n in line])
+    dur = np.array([n.dur for n in line])
+    return [n for n, t in zip(line, middle) if dur[np.abs(middle - t) < 4.0].sum() >= _DUET]
+
+
+_DUET = 2.0          # so viele Sekunden zweite Stimme muessen beisammen liegen
+
 _LINE_CHANGE = 7.0   # Tonwechsel muss deutlich sein
-_REPEAT = 0.45       # Einsatzstaerke, ab der ein gehaltener Ton neu ansetzt
+_SYLLABLE = round(0.15 / _FRAME_S)   # schneller folgen Silben kaum aufeinander
+_REPEAT = 0.65       # Einsatzstaerke, ab der ein gehaltener Ton neu ansetzt
 
 _RELEASE = 11   # Frames (~0,13 s), die ein Ton kurz abfallen darf
 
@@ -259,18 +289,56 @@ def transcribe(source: str | Path | np.ndarray, params: TranscribeParams | None 
 
     Mit ``line`` wird eine einzelne Stimme (Gesang, Bass) verfolgt.
     """
+    if line:
+        return transcribe_voices(source, params, progress)[0]
     params = params or TranscribeParams()
     y = source if isinstance(source, np.ndarray) else load_audio(source)
-    if line:
-        notes = decode_line(infer(y, progress), params.min_pitch, params.max_pitch,
-                            min_note_ms=max(params.min_note_ms, 110.0))
-        return drop_bleed(notes, y)
     notes = [n for n in decode(infer(y, progress), params)
              if n.velocity >= params.min_velocity]
     notes.sort(key=lambda n: (n.start, n.pitch))
     if params.remove_ghosts:
         notes = remove_ghost_octaves(notes)
     return notes
+
+
+def transcribe_voices(source: str | Path | np.ndarray, params: TranscribeParams | None = None,
+                      progress: Callable[[float], None] | None = None,
+                      duet: bool = False) -> tuple[list[Note], list[Note]]:
+    """Getrennte Einzelstimme lesen: (Hauptstimme, zweite Stimme).
+
+    Die zweite Stimme wird nur mit ``duet`` gesucht und bleibt leer, wenn allein
+    gesungen wird. Klingen beide, steht die obere in der Hauptstimme.
+    """
+    params = params or TranscribeParams()
+    y = source if isinstance(source, np.ndarray) else load_audio(source)
+    act = infer(y, progress)
+    first = drop_bleed(decode_line(act, params.min_pitch, params.max_pitch,
+                                   min_note_ms=max(params.min_note_ms, 110.0)), y)
+    if params.max_pitch - params.min_pitch > 36:      # Gesang, nicht Bass
+        first = drop_fills(first)
+    if not duet:
+        return first, []
+    second = decode_second_line(act, first, params.min_pitch, params.max_pitch)
+    return sort_voices(first, second)
+
+
+def sort_voices(first: list[Note], second: list[Note]) -> tuple[list[Note], list[Note]]:
+    """Wo zwei Stimmen zugleich klingen, die obere nach vorn, die untere nach hinten."""
+    def rival(n: Note, others: list[Note]) -> Note | None:
+        shared = [(min(n.end, o.end) - max(n.start, o.start), o) for o in others]
+        shared = [(s, o) for s, o in shared if s > 0.3 * n.dur]
+        return max(shared, key=lambda x: x[0])[1] if shared else None
+
+    upper, lower = [], []
+    for n in first:
+        o = rival(n, second)
+        (lower if o and o.pitch > n.pitch else upper).append(n)
+    for n in second:
+        o = rival(n, first)
+        (lower if o and o.pitch > n.pitch else upper).append(n)
+    upper.sort(key=lambda n: n.start)
+    lower.sort(key=lambda n: n.start)
+    return upper, lower
 
 
 # --- Nachbearbeitung ------------------------------------------------------------
@@ -283,6 +351,30 @@ def drop_bleed(notes: list[Note], y: np.ndarray, level: float = 0.12) -> list[No
                      for n in notes])
     limit = level * np.percentile(loud, 75)
     return [n for n, x in zip(notes, loud) if x >= limit]
+
+
+def drop_fills(notes: list[Note], leap: int = 10, longest: float = 1.3) -> list[Note]:
+    """Kurze Einwuerfe weit unter der Gesangslinie entfernen.
+
+    In Gesangspausen rutschen tiefe Instrumententoene in die Gesangsspur. Dass
+    jemand fuer ein, zwei Toene fast eine Oktave hinab- und wieder hinaufspringt,
+    kommt dagegen kaum vor.
+    """
+    out, i = [], 0
+    while i < len(notes):
+        j = i
+        if out:
+            top = out[-1].pitch - leap
+            while j < len(notes) and notes[j].pitch <= top:
+                j += 1
+            fill = notes[i:j]
+            if (fill and j < len(notes) and notes[j].pitch >= max(n.pitch for n in fill) + leap
+                    and sum(n.dur for n in fill) <= longest):
+                i = j
+                continue
+        out.append(notes[i])
+        i += 1
+    return out
 
 
 def remove_ghost_octaves(notes: list[Note], ratio: float = 0.85) -> list[Note]:

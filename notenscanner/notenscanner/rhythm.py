@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 from scipy.ndimage import gaussian_filter1d, maximum_filter1d
@@ -17,6 +17,7 @@ class BeatGrid:
     bpm: float
     beats_per_bar: int       # 3 = 3/4, 4 = 4/4, ...
     first_downbeat: int      # Index des ersten Schlags, der eine "1" ist
+    bars: list[int] = field(default_factory=list)   # Schlagindex jeder "1"; leer = regelmaessig
 
     def time_to_beat(self, t: np.ndarray | float) -> np.ndarray:
         """Sekunden -> Schlagposition (Gleitkomma), folgt Tempo-Schwankungen."""
@@ -163,6 +164,48 @@ def _extend_beats(beats: np.ndarray, duration: float) -> np.ndarray:
     return np.concatenate([head, beats, tail])
 
 
+def _bass_changes(notes: list[Note], bass: list[Note] | None = None) -> np.ndarray:
+    """Zeitpunkte, an denen die Bassstimme einen neuen Ton nimmt.
+
+    Ohne getrennte Bassstimme gelten die tiefsten Noten als Bass.
+    """
+    if not notes:
+        return np.zeros(0)
+    floor = np.percentile([n.pitch for n in notes], 25)
+    if bass:
+        notes, floor = sorted(bass, key=lambda n: n.start), 127
+    line: list[Note] = []
+    for n in notes:
+        if n.pitch > floor:
+            continue
+        if line and n.start - line[-1].start < 0.06:      # gleichzeitig: der tiefere
+            if n.pitch < line[-1].pitch:
+                line[-1] = n
+        else:
+            line.append(n)
+    return np.array([b.start for a, b in zip(line, line[1:]) if a.pitch % 12 != b.pitch % 12])
+
+
+def _fix_offbeat(beats: np.ndarray, changes: np.ndarray) -> np.ndarray:
+    """Raster um einen halben Schlag verschieben, wenn es auf "und" liegt.
+
+    Bei "Bass - Akkord - Bass - Akkord" sind die Akkorde oft lauter als der Bass,
+    dann rastet die Schlagsuche auf den Nachschlaegen ein. Der Bass wechselt
+    seinen Ton aber fast immer auf dem Schlag.
+    """
+    at = BeatGrid(beats, 0, 4, 0).time_to_beat(changes) % 1
+    on = np.sum((at < 0.17) | (at > 0.83))
+    off = np.sum(np.abs(at - 0.5) < 0.17)
+    if off < _OFFBEAT_MIN or off < _OFFBEAT_RATIO * on:
+        return beats
+    middle = (beats[:-1] + beats[1:]) / 2
+    return np.concatenate([[middle[0] - (beats[1] - beats[0])], middle])
+
+
+_OFFBEAT_MIN = 12
+_OFFBEAT_RATIO = 2.0
+
+
 def _beat_strength(notes: list[Note], grid: BeatGrid, env: np.ndarray) -> np.ndarray:
     """Wie sehr klingt jeder Schlag nach einer "Eins"?"""
     n = len(grid.beats)
@@ -236,13 +279,99 @@ def detect_meter(notes: list[Note], beats: np.ndarray, env: np.ndarray,
 _FOUR_BONUS = 1.0   # 4/4 ist deutlich haeufiger als 3/4
 
 
+def _chord_changes(notes: list[Note], beats: np.ndarray) -> np.ndarray:
+    """1 an jedem Schlag, an dem die Begleitung den Akkord wechselt, sonst 0."""
+    from . import harmony            # harmony braucht QNote von hier
+
+    grid = BeatGrid(beats, 0, 1, 0)
+    q = quantize(notes, grid, origin=float(beats[0]))
+    names = harmony.chord_sequence(q, np.arange(len(beats) + 1), harmony.detect_key(q)[1])
+    return np.array([0.0] + [float(a != b) for a, b in zip(names, names[1:])])
+
+
+def track_bars(strength: np.ndarray, m: int) -> tuple[list[int], float]:
+    """Taktanfaenge suchen, die mitwandern duerfen (Viterbi).
+
+    Lieder schieben gern einen halben Takt ein, und die Schlagsuche kann sich
+    um einen Schlag verzaehlen. Mit starrer Zaehlung staende ab dort alles
+    falsch im Takt. Ein kuerzerer Takt kostet, muss sich also deutlich lohnen.
+    Rueckgabe: Schlagindizes der "Eins" und Bewertung.
+    """
+    n = len(strength)
+    emit = np.zeros((n, m))
+    emit[:, 0] = strength
+    if m == 4:
+        emit[:, 2] = 0.4 * strength      # auch die "Drei" ist betont
+    # Kosten, wenn nach Position k schon wieder eine "Eins" kommt
+    cut = np.array([0.0 if k == m - 1 else _HALF_BAR if m == 4 and k == 1 else _ODD_BAR
+                    for k in range(m)])
+    total = emit[0].copy()
+    back = np.zeros((n, m), int)
+    for t in range(1, n):
+        into_one = total - cut
+        back[t] = np.arange(m) - 1
+        back[t, 0] = into_one.argmax()
+        total = np.concatenate([[into_one.max()], total[:-1]]) + emit[t]
+    path = [int(total.argmax())]
+    for t in range(n - 1, 0, -1):
+        path.append(int(back[t, path[-1]]))
+    path.reverse()
+    ones = [t for t, p in enumerate(path) if p == 0]
+    # Ein einzelner uebriger Schlag verlaengert den Takt davor (5/4 statt 4/4 + 1/4)
+    bars = [t for i, t in enumerate(ones)
+            if i == 0 or i + 1 == len(ones) or ones[i + 1] - t > 1]
+    return bars, float(total.max())
+
+
+_HALF_BAR = 7.0
+_ODD_BAR = 10.0
+
+
 def build_grid(y: np.ndarray, notes: list[Note], bpm: float | None = None,
-               beats_per_bar: int | None = None) -> BeatGrid:
+               beats_per_bar: int | None = None, bass: list[Note] | None = None) -> BeatGrid:
+    """Schlagraster samt Taktart. ``bass``: Bassstimme, falls getrennt bekannt."""
     notes = sorted(notes, key=lambda n: n.start)
     env = onset_envelope(y, notes)
     beats, bpm_est = detect_beats(env, len(y) / SR, bpm)
+    if not notes:
+        return BeatGrid(beats, bpm_est, beats_per_bar or 4, 0)
+    beats = _fix_offbeat(beats, _bass_changes(notes, bass))
     m, phase = detect_meter(notes, beats, env, beats_per_bar)
-    return BeatGrid(beats=beats, bpm=bpm_est, beats_per_bar=m, first_downbeat=phase)
+    grid = BeatGrid(beats=beats, bpm=bpm_est, beats_per_bar=m, first_downbeat=phase)
+    strength = _beat_strength(notes, grid, env)
+    changes = _chord_changes(notes, beats)
+    strength = strength / (strength.std() + 1e-9)
+    strength += (changes - changes.mean()) / (changes.std() + 1e-9)
+    # Feste Zaehlung bleibt, solange die wandernde nicht klar besser passt
+    bars, _ = track_bars(strength, m)
+    if any(b - a != m for a, b in zip(bars, bars[1:])):
+        grid.bars, grid.first_downbeat = bars, bars[0]
+    return grid
+
+
+def bar_lines(grid: BeatGrid, origin: float, end: float) -> list[tuple[float, int]]:
+    """Takte als (Beginn, Laenge) in Vierteln, gezaehlt wie in ``quantize``."""
+    m = grid.beats_per_bar
+    start = _first_bar(grid, float(grid.time_to_beat(origin)))
+    inner = [b for b in grid.bars if b >= start] or [start]
+    if inner[0] != start:
+        inner = list(range(start, inner[0], m)) + inner
+    stop = float(grid.time_to_beat(end))
+    while inner[-1] + m < stop:
+        inner.append(inner[-1] + m)
+    lengths = [b - a for a, b in zip(inner, inner[1:])] + [m]
+    return [(float(a - start), n) for a, n in zip(inner, lengths) if a < stop]
+
+
+def _first_bar(grid: BeatGrid, first: float) -> int:
+    """Schlagindex der letzten "Eins" vor (oder knapp nach) Schlag ``first``."""
+    before = [b for b in grid.bars if b <= first + 0.12]
+    if before:
+        return before[-1]
+    shift = grid.first_downbeat
+    while shift > first + 0.12:
+        shift -= grid.beats_per_bar
+    return shift
 
 
 @dataclass
@@ -256,29 +385,33 @@ class QNote:
 
 
 def quantize(notes: list[Note], grid: BeatGrid, division: int = 4,
-             triplets: bool = False, origin: float | None = None) -> list[QNote]:
+             triplets: bool = False, origin: float | None = None,
+             line: bool = False) -> list[QNote]:
     """Noten auf das Raster legen.
 
     ``division`` = Unterteilungen je Viertel (4 = Sechzehntel, 2 = Achtel).
     Mit ``triplets`` wird je Note zusaetzlich das Triolenraster geprueft.
     ``origin`` (Sekunden) legt fest, ab wann Takt 1 gesucht wird – so
     bekommen mehrere Spuren denselben Taktbeginn.
+    ``line``: einzelne, frei gesungene Stimme; siehe ``_snap_line``.
     """
     if not notes:
         return []
+    notes = sorted(notes, key=lambda n: n.start)
     starts = grid.time_to_beat([n.start for n in notes])
     ends = grid.time_to_beat([n.end for n in notes])
     # Taktanfang 1 auf den ersten Downbeat legen, der vor der ersten Note liegt
     first = starts.min() if origin is None else float(grid.time_to_beat(origin))
-    shift = grid.first_downbeat
-    while shift > first + 0.25:
-        shift -= grid.beats_per_bar
+    shift = _first_bar(grid, first)
     starts = starts - shift
     ends = ends - shift
 
+    snapped = (_snap_line(starts, division) if line and not triplets
+               else [_snap(s, division, triplets) for s in starts])
     out: list[QNote] = []
-    for n, s, e in zip(notes, starts, ends):
-        qs, qe = _snap(s, division, triplets), _snap(e, division, triplets)
+    for n, qs, e in zip(notes, snapped, ends):
+        qs = max(qs, 0.0)                # Auftakt kurz vor Takt 1 nicht davor setzen
+        qe = _snap(e, division, triplets)
         step = 1.0 / division
         if qe - qs < step:
             qe = qs + step
@@ -299,3 +432,41 @@ def _snap(x: float, division: int, triplets: bool) -> float:
     trip = round(x * 3) / 3
     # Triole nur, wenn sie klar besser passt
     return trip if abs(x - trip) + 0.02 < abs(x - straight) else straight
+
+
+def _snap_line(starts: np.ndarray, division: int) -> list[float]:
+    """Einsaetze einer Singstimme auf das Raster legen.
+
+    Gesang liegt selten genau auf dem Schlag. Statt jede Note einzeln zu runden,
+    wird die wahrscheinlichste Folge gesucht (Viterbi): nah am Gehoerten, aber
+    lieber auf Schlag und Achtel als auf ein Sechzehntel dazwischen, und nie
+    zwei Noten auf demselben Platz.
+    """
+    def cost(place: int, x: float) -> float:
+        beat = place % division
+        weight = 0.0 if beat == 0 else 1.0 if 2 * beat == division else 3.0
+        return ((place / division - x) / _SINGER_SPREAD) ** 2 / 2 + weight
+
+    options = [range(int(np.floor(x * division)) - 1, int(np.floor(x * division)) + 3)
+               for x in starts]
+    best = [cost(c, starts[0]) for c in options[0]]
+    back: list[list[int]] = []
+    for prev, cur, x in zip(options, options[1:], starts[1:]):
+        step, origin = [], []
+        for c in cur:
+            reach = [b + (0 if c > p else _SAME_PLACE) for p, b in zip(prev, best)]
+            i = int(np.argmin(reach))
+            step.append(reach[i] + cost(c, x))
+            origin.append(i)
+        best = step
+        back.append(origin)
+    i = int(np.argmin(best))
+    path = [options[-1][i]]
+    for origin, opts in zip(reversed(back), reversed(options[:-1])):
+        i = origin[i]
+        path.append(opts[i])
+    return [p / division for p in reversed(path)]
+
+
+_SINGER_SPREAD = 0.1   # uebliche Abweichung vom Schlag (in Schlaegen)
+_SAME_PLACE = 50.0

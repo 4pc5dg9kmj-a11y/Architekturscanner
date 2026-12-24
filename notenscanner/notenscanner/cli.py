@@ -30,6 +30,8 @@ def main(argv: list[str] | None = None) -> int:
                     help="Feinstes Notenraster: Achtel oder Sechzehntel")
     ap.add_argument("--triolen", action="store_true", help="Triolen erkennen")
     ap.add_argument("--keine-akkorde", action="store_true", help="Keine Akkordsymbole")
+    ap.add_argument("--ohne-duett", action="store_true",
+                    help="Keine zweite Singstimme suchen (nur bei band/gesang)")
     ap.add_argument("--max-stimmen", type=int, default=5,
                     help="Hoechstens so viele Noten pro Akkord (Lesbarkeit)")
     ap.add_argument("--empfindlichkeit", type=float, default=0.5,
@@ -47,6 +49,7 @@ def main(argv: list[str] | None = None) -> int:
         division=int(args.raster) // 4,
         triplets=args.triolen,
         chord_symbols=not args.keine_akkorde,
+        duet=not args.ohne_duett,
         max_poly=args.max_stimmen,
         transcribe=TranscribeParams.from_sensitivity(
             args.empfindlichkeit, min_note_ms=args.min_dauer),

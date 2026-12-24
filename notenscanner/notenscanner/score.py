@@ -16,8 +16,8 @@ class StaffSpec:
 
     name: str
     notes: list[QNote]
-    clef: str = "treble"          # treble, bass, treble8vb
-    mode: str = "chords"          # chords | top (Melodie) | bottom (Bass)
+    clef: str = "treble"          # treble, bass, treble8vb, bass8vb
+    mode: str = "chords"          # chords | top (Melodie) | voice (Gesang) | bottom (Bass)
     group: str | None = None      # gleiche Gruppe = mit Akkolade verbunden
     instrument: str = "Piano"     # music21-Instrumentklasse
 
@@ -34,6 +34,15 @@ class ScoreSpec:
     chord_symbols: bool = True
     harmony_notes: list[QNote] | None = None   # Noten fuer die Akkorde (sonst alle)
     max_poly: int = 5
+    bars: list[tuple[float, int]] = field(default_factory=list)   # (Beginn, Laenge); leer = gleich lang
+
+    def bar_list(self) -> list[tuple[float, int]]:
+        """Alle Takte bis zum Schluss, auch unregelmaessige."""
+        end = max((n.offset + n.dur for s in self.staves for n in s.notes), default=4.0)
+        bars = [b for b in self.bars if b[0] < end - 1e-6] or [(0.0, self.beats_per_bar)]
+        while sum(bars[-1]) < end - 1e-6:
+            bars.append((float(sum(bars[-1])), self.beats_per_bar))
+        return bars
 
 
 # --- Noten fuer ein System aufbereiten --------------------------------------
@@ -49,7 +58,7 @@ def to_events(notes: list[QNote], mode: str, max_poly: int,
     for i, t in enumerate(onsets):
         group = by_onset[t]
         nxt = onsets[i + 1] if i + 1 < len(onsets) else None
-        if mode == "top":
+        if mode in ("top", "voice"):
             group = [_top(group)]
         elif mode == "bottom":
             group = [min(group, key=lambda n: n.pitch)]
@@ -60,8 +69,11 @@ def to_events(notes: list[QNote], mode: str, max_poly: int,
         if nxt is not None:
             gap = nxt - (t + dur)
             # gebundenes Spiel: kleine Luecken bis zum naechsten Einsatz schliessen
-            if gap <= 0 or gap <= max(0.25, 0.34 * dur):
+            if gap <= 0 or gap <= max(0.5 if mode == "voice" else 0.25, 0.34 * dur):
                 dur = nxt - t
+        if mode == "voice" and (nxt is None or t + dur < nxt):
+            # Vor einer Pause endet der Ton auf einem Achtel, nicht dazwischen
+            dur = math.ceil((t + dur) * 2 - 1e-6) / 2 - t
         dur = max(dur, min_dur if nxt is None or nxt - t >= min_dur else nxt - t)
         events.append((t, dur, sorted({n.pitch for n in group})))
     return events
@@ -132,9 +144,8 @@ def build_score(spec: ScoreSpec):
     score.metadata.movementName = spec.title
     score.metadata.composer = spec.composer or "Transkription: Notenscanner"
 
-    end = max((n.offset + n.dur for s in spec.staves for n in s.notes), default=4.0)
-    bar_len = float(spec.beats_per_bar)
-    total = math.ceil(end / bar_len - 1e-6) * bar_len
+    bars = spec.bar_list()
+    total = float(sum(bars[-1]))
 
     groups: dict[str, list] = defaultdict(list)
     first = True
@@ -143,13 +154,18 @@ def build_score(spec: ScoreSpec):
         part.partName = st.name
         inst = getattr(instrument, st.instrument, instrument.Piano)()
         inst.partName = st.name
-        inst.partAbbreviation = st.name[:3] + "."
+        inst.partAbbreviation = st.name[:3] + "." + st.name[-2:] * st.name[-1].isdigit()
         part.partAbbreviation = inst.partAbbreviation
         part.insert(0, inst)
-        part.insert(0, {"bass": clef.BassClef, "treble8vb": clef.Treble8vbClef}
+        part.insert(0, {"bass": clef.BassClef, "treble8vb": clef.Treble8vbClef,
+                        "bass8vb": clef.Bass8vbClef}
                     .get(st.clef, clef.TrebleClef)())
         part.insert(0, key.KeySignature(spec.sharps))
-        part.insert(0, meter.TimeSignature(f"{spec.beats_per_bar}/4"))
+        current = None
+        for offset, length in bars:
+            if length != current:
+                part.insert(offset, meter.TimeSignature(f"{length}/4"))
+                current = length
         if first:
             part.insert(0, tempo.MetronomeMark(number=round(spec.bpm)))
 
@@ -177,24 +193,26 @@ def build_score(spec: ScoreSpec):
     # Erst jetzt: Vor der Takteinteilung eingefuegte Symbole gelten in music21 als
     # klingende Akkorde und erzeugen Pausen, die ueber den Noten liegen.
     if spec.chord_symbols and score.parts:
-        _add_chord_symbols(score.parts[0], spec, total, harmony)
+        _add_chord_symbols(score.parts[0], spec, bars, harmony)
     return score
 
 
-def _add_chord_symbols(part, spec: ScoreSpec, total: float, harmony) -> None:
+def _add_chord_symbols(part, spec: ScoreSpec, bars, harmony) -> None:
     """Akkordsymbole je halbem Takt (nur bei Akkordwechsel) eintragen."""
     notes = spec.harmony_notes or [n for st in spec.staves for n in st.notes]
-    seg = spec.beats_per_bar / 2 if spec.beats_per_bar % 2 == 0 else spec.beats_per_bar
-    names = chord_sequence(notes, int(total // seg), seg, spec.sharps)
+    spots = []                                   # (Taktnummer, Stelle im Takt)
+    for i, (_, length) in enumerate(bars):
+        spots += [(i, 0.0), (i, 2.0)] if length >= 4 else [(i, 0.0)]
+    edges = [bars[i][0] + pos for i, pos in spots] + [sum(bars[-1])]
+    names = chord_sequence(notes, edges, spec.sharps)
     prev = None
     measures = list(part.getElementsByClass("Measure"))
-    for k, name in enumerate(names):
+    for (bar, pos), name in zip(spots, names):
         if name and name != prev:
             try:
                 cs = harmony.ChordSymbol(name)
             except Exception:  # unbekanntes Symbol
                 continue
             cs.writeAsChord = False
-            bar, pos = divmod(k * seg, spec.beats_per_bar)
-            measures[int(bar)].insert(pos, cs)
+            measures[bar].insert(pos, cs)
             prev = name

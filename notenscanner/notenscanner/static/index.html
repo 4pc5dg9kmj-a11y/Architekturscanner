@@ -93,6 +93,7 @@
       </label>
       <label class="check"><input id="triplets" type="checkbox"> Triolen erkennen</label>
       <label class="check"><input id="chords" type="checkbox" checked> Akkordsymbole</label>
+      <label class="check"><input id="duet" type="checkbox" checked> Zweite Singstimme suchen (Band/Gesang)</label>
     </div>
     <div class="row">
       <button id="go" disabled>Noten erzeugen</button>
@@ -162,6 +163,7 @@ $("go").onclick = async () => {
   fd.append("division", $("division").value);
   fd.append("triplets", $("triplets").checked);
   fd.append("chord_symbols", $("chords").checked);
+  fd.append("duet", $("duet").checked);
   fd.append("max_poly", $("maxpoly").value);
   fd.append("sensitivity", $("sens").value);
   fd.append("min_note_ms", $("minms").value);

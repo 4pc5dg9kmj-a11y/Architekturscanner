@@ -33,6 +33,7 @@ class Options:
     division: int = 4                    # 4 = Sechzehntel-Raster, 2 = Achtel
     triplets: bool = False
     chord_symbols: bool = True
+    duet: bool = True                    # zweite Singstimme suchen (nur mit Trennung)
     max_poly: int = 5
     split_pitch: int = 60
     transcribe: transcribe.TranscribeParams = field(
@@ -55,6 +56,7 @@ class Result:
 
 
 # Einstimmig verfolgte Spuren und ihr Tonumfang (MIDI)
+_VOICES = ("Gesang", "Gesang 2")
 _RANGES = {"Gesang": (41, 84), "Bass": (28, 60)}
 
 Progress = Callable[[str, float], None]
@@ -101,7 +103,13 @@ def run(mp3: str | Path, out_dir: str | Path, opts: Options | None = None,
                 low, high = _RANGES[name]
                 params = replace(params, min_pitch=low, max_pitch=high)
             signal = path if isinstance(path, np.ndarray) else audio.load_audio(path)
-            raw[name] = transcribe.transcribe(signal, params, report, line=line)
+            if name == "Gesang":
+                raw[name], second = transcribe.transcribe_voices(
+                    signal, params, report, duet=opts.duet)
+                if second:
+                    raw["Gesang 2"] = second
+            else:
+                raw[name] = transcribe.transcribe(signal, params, report, line=line)
         if stems:
             # Takt und Tempo nur aus der Band: Gesang wird rhythmisch frei gestaltet
             y = sum(audio.load_audio(p) for k, p in stems.paths.items() if k != "vocals")
@@ -114,10 +122,12 @@ def run(mp3: str | Path, out_dir: str | Path, opts: Options | None = None,
         raise RuntimeError("In der Datei wurden keine Noten erkannt.")
 
     say("Erkenne Tempo und Taktart", 0.7)
-    backing = [n for name, notes in raw.items() if name != "Gesang" for n in notes] or all_raw
-    grid = rhythm.build_grid(y, backing, bpm=opts.bpm, beats_per_bar=opts.beats_per_bar)
+    backing = [n for name, notes in raw.items() if name not in _VOICES for n in notes] or all_raw
+    grid = rhythm.build_grid(y, backing, bpm=opts.bpm, beats_per_bar=opts.beats_per_bar,
+                              bass=raw.get("Bass"))
     origin = min(n.start for n in all_raw)
-    q = {name: rhythm.quantize(notes, grid, opts.division, opts.triplets, origin)
+    q = {name: rhythm.quantize(notes, grid, opts.division, opts.triplets, origin,
+                                line=name in _VOICES)
          for name, notes in raw.items()}
 
     say("Bestimme Tonart und Akkorde", 0.78)
@@ -128,11 +138,13 @@ def run(mp3: str | Path, out_dir: str | Path, opts: Options | None = None,
         key_name, sharps = harmony.detect_key(all_q)
 
     staves = _arrange(q, opts)
-    chord_notes = [n for name, notes in q.items() if name != "Gesang" for n in notes] or all_q
+    chord_notes = [n for name, notes in q.items() if name not in _VOICES for n in notes] or all_q
     spec = score.ScoreSpec(
         title=title, composer=composer, bpm=grid.bpm,
         beats_per_bar=grid.beats_per_bar, key_name=key_name, sharps=sharps,
-        staves=staves, chord_symbols=opts.chord_symbols, harmony_notes=chord_notes, max_poly=opts.max_poly,
+        staves=staves, chord_symbols=opts.chord_symbols, harmony_notes=chord_notes,
+        max_poly=opts.max_poly,
+        bars=rhythm.bar_lines(grid, origin, max(n.end for n in all_raw)),
     )
 
     say("Setze Noten", 0.85)
@@ -161,11 +173,13 @@ def _arrange(q: dict[str, list[rhythm.QNote]], opts: Options) -> list[score.Staf
     S = score.StaffSpec
     if opts.arrangement in SEPARATED:
         staves = []
-        if q.get("Gesang"):
-            pitches = sorted(n.pitch for n in q["Gesang"])
+        for voice in _VOICES:
+            if not q.get(voice):
+                continue
+            pitches = sorted(n.pitch for n in q[voice])
             # Tiefe Stimmen im oktavierten Violinschluessel, wie in Songbooks ueblich
             clef = "treble8vb" if pitches[len(pitches) // 2] < 62 else "treble"
-            staves.append(S("Gesang", q["Gesang"], clef, "top", instrument="Vocalist"))
+            staves.append(S(voice, q[voice], clef, "voice", instrument="Vocalist"))
         if opts.arrangement == "gesang":
             return staves
         if q.get("Begleitung"):
@@ -173,7 +187,7 @@ def _arrange(q: dict[str, list[rhythm.QNote]], opts: Options) -> list[score.Staf
             staves += [S("Klavier", rh, "treble", group="Klavier"),
                        S("Klavier", lh, "bass", group="Klavier")]
         if q.get("Bass"):
-            staves.append(S("Bass", q["Bass"], "bass", "bottom",
+            staves.append(S("Bass", q["Bass"], "bass8vb", "bottom",
                             instrument="ElectricBass"))
         return staves
 
@@ -231,12 +245,14 @@ def render_pdf(xml_path: Path, pdf_path: Path) -> Path | None:
     if shutil.which("musicxml2ly") and shutil.which("lilypond"):
         with tempfile.TemporaryDirectory() as tmp:
             ly = Path(tmp) / "score.ly"
-            subprocess.run(["musicxml2ly", "--no-beaming", "-o", str(ly), str(xml_path)],
+            subprocess.run(["musicxml2ly", "--no-beaming", "--no-stem-directions", "-o", str(ly), str(xml_path)],
                            capture_output=True, timeout=600)
             if ly.exists():
                 # musicxml2ly schreibt Dur/Moll als ":5"/":m5" (LilyPond: Powerchord "C5")
                 text = re.sub(r":(m?)5(?=[\s}|])", lambda m: ":m" if m.group(1) else "",
                               ly.read_text(encoding="utf-8"))
+                # Leere Takte einzeln zeigen, sonst draengen sich ihre Akkordsymbole
+                text = text.replace("skipBars = ##t", "skipBars = ##f")
                 ly.write_text(text, encoding="utf-8")
                 subprocess.run(["lilypond", "-dno-point-and-click", "-o",
                                 str(Path(tmp) / "score"), str(ly)],
