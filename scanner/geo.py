@@ -72,6 +72,7 @@ import threading
 import time
 
 _geo_lock = threading.Lock()
+_geo_queue = threading.BoundedSemaphore(5)  # höchstens fünf wartende Adressanfragen
 _geo_last = [0.0]
 _geo_cache: dict[str, dict] = {}
 
@@ -81,7 +82,12 @@ def geocode(q: str) -> dict:
     key = q.strip().lower()
     if key in _geo_cache:
         return _geo_cache[key]
-    with _geo_lock:
+    if not _geo_queue.acquire(blocking=False):  # nicht beliebig viele Anfragen anstauen
+        raise RuntimeError("Adresssuche ist ausgelastet, bitte gleich noch einmal versuchen")
+    try:
+        _geo_lock.acquire()
+        if key in _geo_cache:
+            return _geo_cache[key]
         wait = 1.1 - (time.time() - _geo_last[0])
         if wait > 0:
             time.sleep(wait)
@@ -89,6 +95,9 @@ def geocode(q: str) -> dict:
             res = _geocode(q)
         finally:
             _geo_last[0] = time.time()
+    finally:
+        _geo_lock.release()
+        _geo_queue.release()
     if len(_geo_cache) > 500:
         _geo_cache.pop(next(iter(_geo_cache)))
     _geo_cache[key] = res
@@ -102,6 +111,8 @@ def _geocode(q: str) -> dict:
         lat, lon = float(m.group(1)), float(m.group(2))
         res = json.loads(_get("https://nominatim.openstreetmap.org/reverse",
                               {"lat": lat, "lon": lon, "format": "jsonv2", "addressdetails": 1, "zoom": 18}))
+        if not isinstance(res, dict) or res.get("error"):
+            raise LookupError("An dieser Stelle wurde keine Adresse gefunden")
         res["lat"], res["lon"] = lat, lon
     else:
         found = json.loads(_get("https://nominatim.openstreetmap.org/search",

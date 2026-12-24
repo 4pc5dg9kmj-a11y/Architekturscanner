@@ -6,21 +6,23 @@ Start:  python server.py   (dann http://localhost:8000 oeffnen)
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
 
 from fastapi import FastAPI, File, Form, UploadFile
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from scanner.dxf_export import export_dxf
 from scanner.vectorize import VectorizeParams, decode_image, pdf_to_image, vectorize
 
 ROOT = Path(__file__).parent
+MAX_UPLOAD = 40 * 1024 * 1024
 app = FastAPI(title="Architekturscanner")
 
 
 @app.post("/api/vectorize")
-async def api_vectorize(
+def api_vectorize(  # ohne async: läuft im Threadpool und blockiert andere Anfragen nicht
     file: UploadFile = File(...),
     min_len: float = Form(12.0),
     merge_gap: float = Form(8.0),
@@ -31,7 +33,12 @@ async def api_vectorize(
     with_ocr: bool = Form(True),
     pdf_page: int = Form(0),
 ):
-    data = await file.read()
+    values = (min_len, merge_gap, angle_snap_deg, corner_snap)
+    if not all(math.isfinite(v) and 0 <= v <= 1000 for v in values) or not 200 <= max_dim <= 8000 or not 0 <= pdf_page <= 1000:
+        return JSONResponse({"error": "Ungültige Einstellung."}, status_code=400)
+    data = file.file.read(MAX_UPLOAD + 1)
+    if len(data) > MAX_UPLOAD:
+        return JSONResponse({"error": "Datei ist größer als 40 MB."}, status_code=413)
     try:
         if (file.filename or "").lower().endswith(".pdf") or data[:5] == b"%PDF-":
             img = pdf_to_image(data, page=pdf_page)
@@ -51,12 +58,16 @@ async def api_vectorize(
             corner_pts = json.loads(corners)
         except json.JSONDecodeError:
             corner_pts = None
+        if not (isinstance(corner_pts, list) and len(corner_pts) == 4 and all(
+                isinstance(p, list) and len(p) == 2 and all(isinstance(v, (int, float)) and math.isfinite(v) for v in p)
+                for p in corner_pts)):
+            return JSONResponse({"error": "Es werden genau vier Eckpunkte benötigt."}, status_code=400)
     result = vectorize(img, params, corners=corner_pts, with_ocr=with_ocr)
     return JSONResponse(result)
 
 
 @app.post("/api/export-dxf")
-async def api_export_dxf(project: dict):
+def api_export_dxf(project: dict):
     try:
         dxf_bytes = export_dxf(project)
     except Exception as exc:
@@ -75,6 +86,10 @@ async def index():
 
 
 @app.get("/grundriss")
+async def grundriss_ohne_slash():
+    return RedirectResponse("/grundriss/")  # Service Worker und Manifest gelten nur unterhalb von /grundriss/
+
+
 @app.get("/grundriss/")
 async def grundriss():
     return FileResponse(ROOT / "grundriss" / "index.html")
