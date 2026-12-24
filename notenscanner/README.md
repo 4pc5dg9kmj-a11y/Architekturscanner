@@ -18,7 +18,7 @@ Weiterbearbeiten in MuseScore, Sibelius, Finale, Dorico …) und **MIDI**.
 | 5. Taktart und „die Eins“ | Akzentmuster aus Harmoniewechseln, Basstönen, langen Tönen und lauten Einsätzen → 3/4 oder 4/4, inkl. Auftakt |
 | 6. Quantisieren | Noten auf Sechzehntel- bzw. Achtelraster (optional Triolen) |
 | 7. Tonart | Vergleich mit Dur-/Moll-Profilen (Kostka/Payne) → Vorzeichen und richtige Schreibweise (ais/b) |
-| 8. Akkordsymbole | je halbem Takt, z. B. `Am`, `G7`, `Fmaj7` |
+| 8. Akkordsymbole | beste Gesamtfolge über das ganze Lied (Viterbi), aus der Begleitung, je halbem Takt |
 | 9. Notensatz | Melodie-System, Klavier (rechte/linke Hand), Bass → MusicXML/MIDI ([music21](https://web.mit.edu/music21/)), PDF über MuseScore oder LilyPond |
 
 ### Besetzungen
@@ -26,7 +26,8 @@ Weiterbearbeiten in MuseScore, Sibelius, Finale, Dorico …) und **MIDI**.
 - **Melodie + Klavier** (Standard): oberste Stimme als eigenes Melodiesystem, darunter die Begleitung als Klaviersatz
 - **Klaviersatz**: alles auf zwei Systemen wie ein Klavierarrangement
 - **Leadsheet**: nur Melodie mit Akkordsymbolen
-- **Band**: Gesang, Klavier/Begleitung und Bass aus getrennten Spuren (benötigt Demucs, am genauesten bei Pop/Rock mit Gesang)
+- **Band** (empfohlen für Lieder mit Gesang): Gesang, Klavier/Begleitung und Bass aus getrennten Spuren (benötigt Demucs)
+- **Gesang + Akkorde**: getrennte Gesangsstimme mit Akkordsymbolen, wie im Songbook (benötigt Demucs)
 
 ## Installation
 
@@ -46,7 +47,8 @@ Optional:
 - **PDF-Ausgabe**: [MuseScore](https://musescore.org) *oder* [LilyPond](https://lilypond.org) installieren.
   Ohne beides gibt es MusicXML + MIDI; das MusicXML in MuseScore öffnen und dort drucken.
 - **Instrumententrennung** (Besetzung „Band“): `.venv/bin/pip install demucs`
-  (lädt beim ersten Lauf ca. 80 MB Modell herunter; eine Grafikkarte beschleunigt stark).
+  (mehrere GB Speicherplatz; lädt beim ersten Lauf das Modell herunter; rund 90 Sekunden
+  für ein 3½-Minuten-Lied auf 4 CPU-Kernen, mit Grafikkarte schneller).
 
 ## Benutzung
 
@@ -71,7 +73,7 @@ zum Anhören des Ergebnisses.
 
 | Option | Bedeutung |
 |---|---|
-| `-a, --satz` | `melodie+klavier` (Standard), `klavier`, `leadsheet`, `band` |
+| `-a, --satz` | `melodie+klavier` (Standard), `klavier`, `leadsheet`, `band`, `gesang` |
 | `--tempo BPM` | Tempo vorgeben statt automatisch |
 | `--takt 3/4` | Taktart vorgeben (2/4, 3/4, 4/4, 6/4) |
 | `--tonart G` | Tonart vorgeben (`G` = G-Dur, `e` = e-Moll, `B-` = B-Dur, `f#` = fis-Moll) |
@@ -88,16 +90,17 @@ zum Anhören des Ergebnisses.
 Gemessen an 26 zufällig gezogenen Stücken (Bach, Mozart, Haydn, Beethoven u. a.),
 die **nicht** zum Einstellen benutzt wurden. Die MP3s wurden mit einem
 Software-Synthesizer aus bekannten Noten erzeugt (Klavier, Streicher,
-Band-Klänge, teils mit Schlagzeug). **Echte Studioaufnahmen mit Gesang, Hall und
-Effekten sind schwieriger und wurden nicht gemessen.**
+Band-Klänge, teils mit Schlagzeug). **Echte Aufnahmen sind schwieriger.** An einem
+echten Pop-Duett stimmten die Tonhöhen gegen ein zweites Messverfahren beim Bass zu
+96 %, beim Sologesang zu 89 % überein; für Duett-Stellen und Rhythmus gibt es keine Messung.
 
-| | Version 1.0 | Version 1.1 |
+| | Version 1.0 | Version 1.2 |
 |---|---|---|
 | Gesetzte Noten, die stimmen (Precision) | 68 % | 84 % |
 | Gefundene Originalnoten (Recall) | 83 % | 79 % |
-| Note **und** Platz im Takt richtig (F1, fertiger Notensatz) | 38 % | 52 % |
+| Note **und** Platz im Takt richtig (F1, fertiger Notensatz) | 38 % | 58 % |
 | Melodiestimme richtig (F1, bei bekanntem Tempo) | 50 % | 63 % |
-| Tempo richtig (±4 %) | 69 % | 85 % |
+| Tempo richtig (±4 %) | 69 % | 100 % (Einstellstücke: 85 %) |
 | Taktart richtig (2/4 als 4/4 zählt als richtig) | 62 % | 92 % |
 | Vorzeichen (Tonart) richtig | 50 % | 85 % |
 
@@ -118,6 +121,9 @@ Tipps bei unsauberem Ergebnis:
 - Tempo und Taktart selbst angeben (`--tempo`, `--takt`) – dann sitzt das Raster.
 - `--raster 8` und `--max-stimmen 3` für ein leichter lesbares Arrangement.
 - Bei zu vielen falschen Tönen `--empfindlichkeit 0.6` oder `0.7`.
+
+Bei **Duetten und Chören** wird im Gesangssystem nur eine Stimme notiert, die
+jeweils deutlichste. Schlagzeug wird nicht notiert.
 
 ## Hinweis zum Urheberrecht
 

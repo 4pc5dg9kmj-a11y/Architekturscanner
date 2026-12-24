@@ -171,6 +171,75 @@ def decode(act: Activations, params: TranscribeParams) -> list[Note]:
                  float(act.frames[a:b, f].mean())) for a, b, f in found]
 
 
+def decode_line(act: Activations, low: int, high: int, min_note_ms: float = 110.0,
+                silence: float = 0.3) -> list[Note]:
+    """Einstimmige Linie (Gesang, Bass) aus der Modellausgabe lesen.
+
+    Gesucht wird der wahrscheinlichste durchgehende Tonhoehenverlauf mit Pausen
+    (Viterbi). Schleifer, Vibrato und Obertoene zerfallen so nicht in viele
+    Einzelnoten wie bei der mehrstimmigen Erkennung.
+    """
+    lanes = slice(low - _LOWEST, high - _LOWEST + 1)
+    frames, onsets = act.frames[:, lanes], act.onsets[:, lanes]
+    n, width = frames.shape
+    if n < 4:
+        return []
+    # Zustand 0 = Pause, sonst Tonhoehe
+    fit = np.log(np.concatenate([np.full((n, 1), silence), frames], axis=1) + 0.02)
+    # Wechsel kosten; weite Spruenge mehr (verhindert Kippen in die Oktave)
+    state = np.arange(width + 1)
+    cost = _LINE_CHANGE + 0.25 * np.abs(state[:, None] - state[None])
+    cost[0, :] = cost[:, 0] = _LINE_CHANGE
+    np.fill_diagonal(cost, 0)
+    total, back = fit[0].copy(), np.empty((n, width + 1), np.int32)
+    for t in range(1, n):
+        reach = total[:, None] - cost
+        back[t] = reach.argmax(axis=0)
+        total = reach[back[t], state] + fit[t]
+    path = np.empty(n, np.int32)
+    path[-1] = total.argmax()
+    for t in range(n - 1, 0, -1):
+        path[t - 1] = back[t, path[t]]
+
+    # Abschnitte gleicher Tonhoehe; kurze Zwischentoene (Schleifer) dem Nachbarn geben
+    edges = np.flatnonzero(np.diff(path)) + 1
+    parts = [[int(a), int(b), int(path[a])]
+             for a, b in zip(np.r_[0, edges], np.r_[edges, n])]
+    min_len = max(2, round(min_note_ms / 1000 / _FRAME_S))
+    line: list[list[int]] = []
+    for i, (a, b, state) in enumerate(parts):
+        if state and b - a < min_len:
+            if i + 1 < len(parts) and parts[i + 1][2]:
+                parts[i + 1][0] = a          # gleitet in den naechsten Ton
+                continue
+            if line and line[-1][1] == a:
+                line[-1][1] = b              # klingt am Tonende aus
+            continue
+        if not state:
+            continue
+        if line and line[-1][2] == state and a - line[-1][1] <= 1:
+            line[-1][1] = b
+        else:
+            line.append([a, b, state])
+
+    notes = []
+    for a, b, state in line:
+        f = state - 1
+        # Wiederholte Silben auf gleicher Tonhoehe trennen
+        cuts, strike = [a], onsets[:, f]
+        for t in range(a + min_len, b - min_len):
+            if (strike[t] >= _REPEAT and strike[t] == strike[t - 3:t + 4].max()
+                    and t - cuts[-1] >= min_len):
+                cuts.append(t)
+        for c, d in zip(cuts, cuts[1:] + [b]):
+            notes.append(Note(float(act.times[c]), float(act.times[min(d, n - 1)]), low + f,
+                              float(frames[c:d, f].mean())))
+    return notes
+
+
+_LINE_CHANGE = 7.0   # Tonwechsel muss deutlich sein
+_REPEAT = 0.45       # Einsatzstaerke, ab der ein gehaltener Ton neu ansetzt
+
 _RELEASE = 11   # Frames (~0,13 s), die ein Ton kurz abfallen darf
 
 
@@ -184,10 +253,18 @@ def _add_inferred_onsets(onsets: np.ndarray, frames: np.ndarray) -> np.ndarray:
 
 
 def transcribe(source: str | Path | np.ndarray, params: TranscribeParams | None = None,
-               progress: Callable[[float], None] | None = None) -> list[Note]:
-    """Audiodatei oder Mono-Signal (22050 Hz) -> erkannte Noten (Zeit in Sekunden)."""
+               progress: Callable[[float], None] | None = None,
+               line: bool = False) -> list[Note]:
+    """Audiodatei oder Mono-Signal (22050 Hz) -> erkannte Noten (Zeit in Sekunden).
+
+    Mit ``line`` wird eine einzelne Stimme (Gesang, Bass) verfolgt.
+    """
     params = params or TranscribeParams()
     y = source if isinstance(source, np.ndarray) else load_audio(source)
+    if line:
+        notes = decode_line(infer(y, progress), params.min_pitch, params.max_pitch,
+                            min_note_ms=max(params.min_note_ms, 110.0))
+        return drop_bleed(notes, y)
     notes = [n for n in decode(infer(y, progress), params)
              if n.velocity >= params.min_velocity]
     notes.sort(key=lambda n: (n.start, n.pitch))
@@ -197,6 +274,16 @@ def transcribe(source: str | Path | np.ndarray, params: TranscribeParams | None 
 
 
 # --- Nachbearbeitung ------------------------------------------------------------
+
+def drop_bleed(notes: list[Note], y: np.ndarray, level: float = 0.12) -> list[Note]:
+    """Leise Reste anderer Instrumente aus einer getrennten Spur entfernen."""
+    if not notes:
+        return notes
+    loud = np.array([np.sqrt(np.mean(y[int(n.start * SR):int(n.end * SR) + 1] ** 2))
+                     for n in notes])
+    limit = level * np.percentile(loud, 75)
+    return [n for n, x in zip(notes, loud) if x >= limit]
+
 
 def remove_ghost_octaves(notes: list[Note], ratio: float = 0.85) -> list[Note]:
     """Geistertoene eine Oktave unter einer gespielten Note entfernen.

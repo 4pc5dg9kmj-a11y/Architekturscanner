@@ -38,8 +38,8 @@ async def api_transcribe(
 ):
     if arrangement not in pipeline.ARRANGEMENTS:
         return JSONResponse({"error": "Unbekannte Besetzung"}, status_code=400)
-    if arrangement == "band" and not audio.demucs_available():
-        return JSONResponse({"error": "Für „Band“ muss Demucs installiert sein "
+    if arrangement in pipeline.SEPARATED and not audio.demucs_available():
+        return JSONResponse({"error": "Für diese Besetzung muss Demucs installiert sein "
                                       "(pip install demucs)."}, status_code=400)
     job_id = uuid.uuid4().hex[:12]
     job_dir = WORK / job_id
@@ -110,6 +110,7 @@ async def api_file(job_id: str, name: str):
 async def api_info():
     return {
         "arrangements": pipeline.ARRANGEMENTS,
+        "separated": pipeline.SEPARATED,
         "demucs": audio.demucs_available(),
         "pdf": pipeline.pdf_renderer_available(),
     }

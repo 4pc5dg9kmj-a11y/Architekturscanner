@@ -52,22 +52,18 @@ def detect_key(notes: list[QNote]) -> tuple[str, int]:
 
 # --- Schreibweise ------------------------------------------------------------
 
-_SHARP_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
-_FLAT_NAMES = ["C", "D-", "D", "E-", "E", "F", "G-", "G", "A-", "A", "B-", "B"]
-
-
 def spell(midi: int, sharps: int) -> str:
-    """MIDI-Nummer -> music21-Tonname passend zur Tonart (z. B. 'B-4')."""
-    pc, octave = midi % 12, midi // 12 - 1
-    name = (_FLAT_NAMES if sharps < 0 else _SHARP_NAMES)[pc]
-    # Sonderfaelle extremer Tonarten
-    if sharps >= 6 and pc == 5:
-        name, octave = "E#", octave
-    if sharps >= 7 and pc == 0:
-        name, octave = "B#", octave - 1
-    if sharps <= -6 and pc == 11:
-        name, octave = "C-", octave + 1
-    return f"{name}{octave}"
+    """MIDI-Nummer -> music21-Tonname passend zur Tonart (z. B. 'B-4').
+
+    Auf dem Quintenzirkel werden die zwoelf Toene rund um die Tonart gewaehlt.
+    So steht in F-Dur "cis" (Leitton zu d), aber "es" statt "dis".
+    """
+    lowest = sharps - 3                       # C = 0, G = 1, F = -1, ...
+    fifth = lowest + (midi % 12 * 7 - lowest) % 12
+    step = "CGDAEBF"[fifth % 7]
+    alter = (fifth + 1) // 7
+    octave = (midi - alter) // 12 - 1         # his/ces gehoeren zur Nachbaroktave
+    return step + ("#" * alter if alter > 0 else "-" * -alter) + str(octave)
 
 
 # --- Akkordsymbole -----------------------------------------------------------

@@ -6,9 +6,11 @@ import re
 import shutil
 import subprocess
 import tempfile
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Callable
+
+import numpy as np
 
 from . import audio, harmony, rhythm, score, transcribe
 
@@ -16,8 +18,10 @@ ARRANGEMENTS = {
     "klavier": "Klaviersatz (2 Systeme)",
     "melodie+klavier": "Melodie-System + Klavierbegleitung",
     "leadsheet": "Leadsheet (Melodie + Akkordsymbole)",
-    "band": "Band: Gesang, Begleitung, Bass (braucht Demucs)",
+    "band": "Band: Gesang, Klavier, Bass getrennt (braucht Demucs)",
+    "gesang": "Gesang + Akkordsymbole (braucht Demucs)",
 }
+SEPARATED = ("band", "gesang")       # Besetzungen mit Instrumententrennung
 
 
 @dataclass
@@ -50,6 +54,9 @@ class Result:
     measures: int
 
 
+# Einstimmig verfolgte Spuren und ihr Tonumfang (MIDI)
+_RANGES = {"Gesang": (41, 84), "Bass": (28, 60)}
+
 Progress = Callable[[str, float], None]
 
 
@@ -69,7 +76,7 @@ def run(mp3: str | Path, out_dir: str | Path, opts: Options | None = None,
 
     stems = None
     try:
-        if opts.arrangement == "band":
+        if opts.arrangement in SEPARATED:
             say("Trenne Instrumente (Demucs) – das dauert", 0.05)
             stems = audio.separate(mp3)
             sources = {
@@ -89,10 +96,15 @@ def run(mp3: str | Path, out_dir: str | Path, opts: Options | None = None,
                 say(f"Erkenne Noten: {name}", 0.15 + 0.5 * (i + done) / len(sources))
 
             report(0.0)
-            params = opts.transcribe
-            if name == "Bass":
-                params = transcribe.TranscribeParams(**{**params.__dict__, "max_pitch": 67})
-            raw[name] = transcribe.transcribe(path, params, report)
+            params, line = opts.transcribe, name in _RANGES
+            if line:
+                low, high = _RANGES[name]
+                params = replace(params, min_pitch=low, max_pitch=high)
+            signal = path if isinstance(path, np.ndarray) else audio.load_audio(path)
+            raw[name] = transcribe.transcribe(signal, params, report, line=line)
+        if stems:
+            # Takt und Tempo nur aus der Band: Gesang wird rhythmisch frei gestaltet
+            y = sum(audio.load_audio(p) for k, p in stems.paths.items() if k != "vocals")
     finally:
         if stems:
             stems.cleanup()
@@ -102,7 +114,8 @@ def run(mp3: str | Path, out_dir: str | Path, opts: Options | None = None,
         raise RuntimeError("In der Datei wurden keine Noten erkannt.")
 
     say("Erkenne Tempo und Taktart", 0.7)
-    grid = rhythm.build_grid(y, all_raw, bpm=opts.bpm, beats_per_bar=opts.beats_per_bar)
+    backing = [n for name, notes in raw.items() if name != "Gesang" for n in notes] or all_raw
+    grid = rhythm.build_grid(y, backing, bpm=opts.bpm, beats_per_bar=opts.beats_per_bar)
     origin = min(n.start for n in all_raw)
     q = {name: rhythm.quantize(notes, grid, opts.division, opts.triplets, origin)
          for name, notes in raw.items()}
@@ -115,10 +128,11 @@ def run(mp3: str | Path, out_dir: str | Path, opts: Options | None = None,
         key_name, sharps = harmony.detect_key(all_q)
 
     staves = _arrange(q, opts)
+    chord_notes = [n for name, notes in q.items() if name != "Gesang" for n in notes] or all_q
     spec = score.ScoreSpec(
         title=title, composer=composer, bpm=grid.bpm,
         beats_per_bar=grid.beats_per_bar, key_name=key_name, sharps=sharps,
-        staves=staves, chord_symbols=opts.chord_symbols, harmony_notes=all_q, max_poly=opts.max_poly,
+        staves=staves, chord_symbols=opts.chord_symbols, harmony_notes=chord_notes, max_poly=opts.max_poly,
     )
 
     say("Setze Noten", 0.85)
@@ -145,11 +159,15 @@ def run(mp3: str | Path, out_dir: str | Path, opts: Options | None = None,
 
 def _arrange(q: dict[str, list[rhythm.QNote]], opts: Options) -> list[score.StaffSpec]:
     S = score.StaffSpec
-    if opts.arrangement == "band":
+    if opts.arrangement in SEPARATED:
         staves = []
         if q.get("Gesang"):
-            voice = [n for n in q["Gesang"] if n.pitch >= 45]  # Gesangsumfang ab A2
-            staves.append(S("Gesang", voice, "treble", "top", instrument="Vocalist"))
+            pitches = sorted(n.pitch for n in q["Gesang"])
+            # Tiefe Stimmen im oktavierten Violinschluessel, wie in Songbooks ueblich
+            clef = "treble8vb" if pitches[len(pitches) // 2] < 62 else "treble"
+            staves.append(S("Gesang", q["Gesang"], clef, "top", instrument="Vocalist"))
+        if opts.arrangement == "gesang":
+            return staves
         if q.get("Begleitung"):
             rh, lh = score.split_hands(q["Begleitung"], opts.split_pitch)
             staves += [S("Klavier", rh, "treble", group="Klavier"),

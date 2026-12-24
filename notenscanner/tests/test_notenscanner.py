@@ -20,6 +20,55 @@ def test_spell_follows_key_signature():
     assert harmony.spell(70, sharps=-2) == "B-4"   # B-Dur: b
     assert harmony.spell(70, sharps=2) == "A#4"    # D-Dur: ais
     assert harmony.spell(60, sharps=0) == "C4"
+    assert harmony.spell(61, sharps=-1) == "C#4"   # F-Dur/d-Moll: cis, nicht des
+    assert harmony.spell(63, sharps=-1) == "E-4"
+    assert harmony.spell(71, sharps=-6) == "C-5"   # Ges-Dur: ces
+    assert harmony.spell(60, sharps=7) == "B#3"    # Cis-Dur: his
+
+
+def test_line_decoder_ignores_vibrato_and_octave_blips():
+    from notenscanner.transcribe import Activations, decode_line, drop_bleed
+
+    frames = np.full((300, 88), 0.02)
+    frames[20:120, 60 - 21] = 0.8
+    frames[60:65, 61 - 21] = 0.85                  # Vibrato-Ausschlag
+    frames[80:86, 72 - 21] = 0.9                   # kurz in die Oktave gekippt
+    frames[150:250, 64 - 21] = 0.8
+    act = Activations(frames, np.zeros_like(frames), np.arange(300) * 256 / 22050)
+    notes = decode_line(act, 41, 84)
+    assert [n.pitch for n in notes] == [60, 64]
+
+    y = np.ones(300 * 256, np.float32)
+    y[:130 * 256] = 0.01                           # erste Note ist nur Uebersprechen
+    assert [n.pitch for n in drop_bleed(notes, y)] == [64]
+
+
+def test_band_mode_keeps_voice_and_bass_apart(tmp_path, monkeypatch):
+    from notenscanner import audio
+
+    t = np.arange(22050 * 6) / 22050
+    def tone(midi):
+        f = 440 * 2 ** ((midi - 69) / 12)
+        pulse = np.exp(-3 * (t % 0.5))
+        return (0.4 * pulse * (np.sin(2 * np.pi * f * t) + .4 * np.sin(4 * np.pi * f * t))).astype("f4")
+    import soundfile as sf
+    paths = {}
+    for name, midi in (("vocals", 69), ("bass", 41), ("other", 60), ("drums", 45)):
+        paths[name] = tmp_path / f"{name}.wav"
+        sf.write(paths[name], tone(midi), 22050)
+    monkeypatch.setattr(audio, "separate", lambda *_: audio.Stems(paths))
+    if importlib.util.find_spec("basic_pitch") is None:
+        pytest.skip("Modell fehlt")
+    res = pipeline.run(paths["vocals"], tmp_path / "out", pipeline.Options(arrangement="band"),
+                       pdf=False)
+    from music21 import converter
+
+    parts = converter.parse(str(res.musicxml)).parts
+    assert [p.partName for p in parts] == ["Gesang", "Klavier", "Klavier", "Bass"]
+    pitches = [{x.midi for x in p.recurse().pitches} for p in
+               (parts[0].recurse().getElementsByClass("Note").stream(),
+                parts[3].recurse().getElementsByClass("Note").stream())]
+    assert pitches == [{69}, {41}]
 
 
 def test_detect_key_major_and_minor():
