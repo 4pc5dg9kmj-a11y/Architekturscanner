@@ -18,7 +18,7 @@ Weiterbearbeiten in MuseScore, Sibelius, Finale, Dorico …) und **MIDI**.
 | 5. Taktart und „die Eins“ | Akzentmuster aus Harmoniewechseln, Basstönen, langen Tönen und lauten Einsätzen → 3/4 oder 4/4, inkl. Auftakt. Wandert die „Eins“ im Lied (eingeschobene Kurztakte), wechselt die Taktart an dieser Stelle |
 | 6. Quantisieren | Noten auf Sechzehntel- bzw. Achtelraster (optional Triolen) |
 | 7. Tonart | Vergleich mit Dur-/Moll-Profilen (Kostka/Payne) → Vorzeichen und richtige Schreibweise (ais/b) |
-| 8. Akkordsymbole | beste Gesamtfolge über das ganze Lied (Viterbi), aus der Begleitung, je halbem Takt |
+| 8. Akkordsymbole | beste Gesamtfolge über das ganze Lied (Viterbi), aus der Begleitung, je halbem Takt; wiederholte Strophen werden gemeinsam ausgewertet |
 | 9. Notensatz | Melodie-System, Klavier (rechte/linke Hand), Bass → MusicXML/MIDI ([music21](https://web.mit.edu/music21/)), PDF über MuseScore oder LilyPond |
 
 ### Besetzungen
@@ -96,15 +96,16 @@ echten Lied mit Sologesang stimmten 95 % der messbaren Tonhöhen mit einem zweit
 Verfahren (CREPE) überein, 94 % der gesungenen Zeit waren mit Noten belegt; für
 Duett-Stellen, Rhythmus und Klavier gibt es keine Messung. Zweistimmiger Gesang an zehn
 synthetischen Chorsätzen: 63 % statt 33 % der Noten beider Stimmen gefunden, bei
-Sologesang keine erfundene Zweitstimme.
+Sologesang keine erfundene Zweitstimme. An einem weiteren Lied stimmten 99 % der
+messbaren Gesangstonhöhen, 99 % der gesungenen Zeit waren belegt.
 
-| | Version 1.0 | Version 1.3 |
+| | Version 1.0 | Version 1.4 |
 |---|---|---|
 | Gesetzte Noten, die stimmen (Precision) | 68 % | 84 % |
 | Gefundene Originalnoten (Recall) | 83 % | 79 % |
 | Note **und** Platz im Takt richtig (F1, fertiger Notensatz) | 38 % | 58 % |
 | Melodiestimme richtig (F1, bei bekanntem Tempo) | 50 % | 63 % |
-| Tempo richtig (±4 %) | 69 % | 100 % (Einstellstücke: 85 %) |
+| Tempo richtig (±4 %) | 69 % | 100 % (Einstellstücke: 88 %) |
 | Taktart richtig (2/4 als 4/4 zählt als richtig) | 62 % | 92 % |
 | Vorzeichen (Tonart) richtig | 50 % | 85 % |
 

@@ -81,11 +81,13 @@ _CHANGE_COST = 0.12              # Akkordwechsel muss sich lohnen
 _FOREIGN_COST = 0.07             # je Akkordton ausserhalb der Tonart
 
 
-def chord_sequence(notes: list[QNote], edges: np.ndarray, sharps: int) -> list[str | None]:
+def chord_sequence(notes: list[QNote], edges: np.ndarray, sharps: int,
+                   repeats: bool = True) -> list[str | None]:
     """Akkord je Abschnitt zwischen ``edges`` (in Vierteln), als beste Gesamtfolge.
 
     Statt jeden Abschnitt einzeln zu raten, wird die ganze Folge gesucht, die
     gut klingt, selten wechselt und moeglichst in der Tonart bleibt (Viterbi).
+    ``repeats``: gleiche Stellen wiederholter Strophen gemeinsam auswerten.
     """
     edges = np.asarray(edges, dtype=float)
     segments = len(edges) - 1
@@ -102,6 +104,9 @@ def chord_sequence(notes: list[QNote], edges: np.ndarray, sharps: int) -> list[s
             chroma[k, n.pitch % 12] += weight
             if n.pitch < 52:
                 bass[k, n.pitch % 12] += weight
+
+    if repeats:
+        chroma, bass = _share_repeats(chroma, bass)
 
     names, tones, bias = [], [], []
     scale = {(7 * i + 7 * sharps - 7) % 12 for i in range(7)}
@@ -141,6 +146,48 @@ def chord_sequence(notes: list[QNote], edges: np.ndarray, sharps: int) -> list[s
         first = next((k for k in range(first, segments) if path[k] != path[first]), first)
     return [names[c] if k >= first and (size > 0).any() else None
             for k, c in enumerate(path)]
+
+
+def _share_repeats(chroma: np.ndarray, bass: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Gleiche Stellen wiederholter Strophen gemeinsam auswerten.
+
+    Eine Strophe hat meist dieselben Akkorde wie die naechste, die Fehler der
+    Notenerkennung sind aber jedes Mal andere. Als Wiederholung gilt nur, was
+    samt seiner Umgebung aehnlich klingt.
+    """
+    n = len(chroma)
+    if n < 4 * _CONTEXT:
+        return chroma, bass
+    joint = np.hstack([chroma, bass])
+    unit = joint / (np.linalg.norm(joint, axis=1, keepdims=True) + 1e-9)
+    same = unit @ unit.T
+    # Mittlere Aehnlichkeit entlang der Diagonale: die Nachbarn muessen mitpassen
+    around, count = np.zeros((n, n)), np.zeros((n, n))
+    for d in range(-_CONTEXT, _CONTEXT + 1):
+        a, b = max(0, -d), min(n, n - d)
+        around[a:b, a:b] += same[a + d:b + d, a + d:b + d]
+        count[a:b, a:b] += 1
+    around /= count
+    weight = np.clip((around - _REPEAT_LEVEL) / (1 - _REPEAT_LEVEL), 0, 1)
+    # Klingt die Stelle selbst anders, zaehlt sie trotz passender Umgebung nicht;
+    # ein anderer Basston heisst: anderer Akkord (Refrain weicht von Strophe ab)
+    weight *= same > _SPOT_LEVEL
+    low = bass / (np.linalg.norm(bass, axis=1, keepdims=True) + 1e-9)
+    silent = bass.sum(axis=1) == 0
+    weight *= (low @ low.T > _BASS_LEVEL) | silent[:, None] | silent[None]
+    near = np.abs(np.arange(n)[:, None] - np.arange(n)[None]) < _CONTEXT
+    weight[near] = 0
+    np.fill_diagonal(weight, 1)
+    weight /= weight.sum(axis=1, keepdims=True)
+    return weight @ chroma, weight @ bass
+
+
+_CONTEXT = 6            # Abschnitte Umgebung je Seite
+_REPEAT_LEVEL = 0.55    # ab dieser Aehnlichkeit gilt eine Stelle als Wiederholung
+
+
+_SPOT_LEVEL = 0.55
+_BASS_LEVEL = 0.3
 
 
 def chord_name(notes: list[QNote], sharps: int) -> str | None:

@@ -164,6 +164,37 @@ def _extend_beats(beats: np.ndarray, duration: float) -> np.ndarray:
     return np.concatenate([head, beats, tail])
 
 
+def _thirds_share(beats: np.ndarray, notes: list[Note]) -> float:
+    """Anteil der Einsaetze zwischen den Schlaegen, die auf Dritteln statt Haelften liegen."""
+    at = BeatGrid(beats, 0, 4, 0).time_to_beat([n.start for n in notes]) % 1
+    thirds = np.sum((np.abs(at - 1 / 3) < 0.08) | (np.abs(at - 2 / 3) < 0.08))
+    half = 2 * np.sum(np.abs(at - 0.5) < 0.08)           # halb so breites Fenster wie oben
+    return float(thirds / (thirds + half + 1e-9))
+
+
+def _fix_dotted(env: np.ndarray, duration: float, notes: list[Note],
+                beats: np.ndarray, bpm: float) -> tuple[np.ndarray, float]:
+    """Tempo auf das 1,5-fache heben, wenn punktierte Noten als Schlag gelten.
+
+    Beim Muster 3+3+2 klingt jede dritte Achtel betont. Haelt man sie fuer den
+    Schlag, fallen alle uebrigen Noten auf Drittel. Bei echten Triolen passt das
+    schnellere Tempo dagegen viel schlechter als das gefundene.
+    """
+    found = _tempo_candidates(env)
+    faster = [b for v, b in found
+              if abs(b / bpm / 1.5 - 1) < 0.04 and v > _DOTTED_LEVEL * found[0][0]]
+    if not faster or len(notes) < 40 or _thirds_share(beats, notes) < _THIRDS:
+        return beats, bpm
+    other = _track(env, faster[0])
+    if len(other) < 8 or _thirds_share(other, notes) > 1 - _THIRDS:
+        return beats, bpm
+    return detect_beats(env, duration, faster[0])
+
+
+_THIRDS = 0.62
+_DOTTED_LEVEL = 0.7
+
+
 def _bass_changes(notes: list[Note], bass: list[Note] | None = None) -> np.ndarray:
     """Zeitpunkte, an denen die Bassstimme einen neuen Ton nimmt.
 
@@ -285,7 +316,8 @@ def _chord_changes(notes: list[Note], beats: np.ndarray) -> np.ndarray:
 
     grid = BeatGrid(beats, 0, 1, 0)
     q = quantize(notes, grid, origin=float(beats[0]))
-    names = harmony.chord_sequence(q, np.arange(len(beats) + 1), harmony.detect_key(q)[1])
+    names = harmony.chord_sequence(q, np.arange(len(beats) + 1), harmony.detect_key(q)[1],
+                                   repeats=False)
     return np.array([0.0] + [float(a != b) for a, b in zip(names, names[1:])])
 
 
@@ -335,6 +367,8 @@ def build_grid(y: np.ndarray, notes: list[Note], bpm: float | None = None,
     beats, bpm_est = detect_beats(env, len(y) / SR, bpm)
     if not notes:
         return BeatGrid(beats, bpm_est, beats_per_bar or 4, 0)
+    if bpm is None:
+        beats, bpm_est = _fix_dotted(env, len(y) / SR, notes, beats, bpm_est)
     beats = _fix_offbeat(beats, _bass_changes(notes, bass))
     m, phase = detect_meter(notes, beats, env, beats_per_bar)
     grid = BeatGrid(beats=beats, bpm=bpm_est, beats_per_bar=m, first_downbeat=phase)

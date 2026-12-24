@@ -356,3 +356,68 @@ def test_low_instrument_fills_are_not_sung():
 
     line = [Note(i * 0.5, i * 0.5 + 0.4, p, 0.8) for i, p in enumerate((69, 71, 56, 56, 68, 57))]
     assert [n.pitch for n in drop_fills(line)] == [69, 71, 68, 57]
+
+
+def test_pdf_chord_line_keeps_time_over_empty_bars():
+    """musicxml2ly schob Akkorde nach Pausentakten zusammen; eigene Zeile zaehlt richtig."""
+    melody = [QNote(12, 4, 69, 0.8)]                             # drei leere Takte voraus
+    accomp = [QNote(4 * i, 4, p, 0.8) for i, c in
+              enumerate(((54, 57, 61), (57, 61, 64), (59, 62, 66), (52, 56, 59))) for p in c]
+    spec = score.ScoreSpec("T", "", 100, 4, "f#", 3, staves=[
+        score.StaffSpec("Gesang", melody, "treble", "voice")], harmony_notes=accomp)
+    chords = score.chord_symbols(spec)
+    assert sum(c[2] for c in chords) == 16
+    assert pipeline._lily_chords(chords) == r"\chordmode { fis4*4:m a4*4 b4*4:m e4*4 }"
+    assert pipeline._lily_chords([(0, 0, 2.0, None), (0, 2, 2.0, "E-maj7")]) == \
+        r"\chordmode { s4*2 ees4*2:maj7 }"
+
+
+def test_repeated_verses_correct_each_other_but_keep_real_differences():
+    rng = np.random.default_rng(1)
+    verse = [(0, 4, 7), (9, 0, 4), (5, 9, 0), (7, 11, 2), (2, 5, 9), (7, 11, 2), (4, 7, 11), (9, 0, 4)] * 2
+    names = ["C", "Am", "F", "G", "Dm", "G", "Em", "Am"] * 2
+    prog = [list(verse) for _ in range(4)]
+    prog[2][5], wanted = (5, 9, 0), names * 4                    # eine echte Abweichung: F statt G
+    wanted[2 * 16 + 5] = "F"
+    notes = []
+    for k, chord in enumerate(c for v in prog for c in v):
+        notes += [QNote(2 * k, 2, 60 + p, 0.7) for p in chord if rng.random() > 0.3]
+        notes += [QNote(2 * k, 2, 36 + chord[0], 0.7)]
+        notes += [QNote(2 * k, 1, 60 + int(rng.choice([0, 2, 4, 5, 7, 9, 11])), 0.6)]
+    edges = np.arange(65) * 2
+    def hits(**kw):
+        return sum(a == b for a, b in zip(harmony.chord_sequence(notes, edges, 0, **kw), wanted))
+    assert hits() > hits(repeats=False)
+    assert harmony.chord_sequence(notes, edges, 0)[37] == "F"
+
+
+def test_bass_gaps_are_filled_from_accompaniment():
+    from notenscanner.transcribe import fill_bass
+
+    bass = [Note(0, 1, 33, 0.8), Note(4, 5, 35, 0.8)]
+    other = [Note(0, 1, 45, 0.7),                                # Bass spielt selbst: bleibt
+             Note(2, 3, 42, 0.7), Note(2, 3, 49, 0.7),           # Luecke: nur der tiefste Ton
+             Note(2, 3, 64, 0.7)]
+    line, rest = fill_bass(bass, other)
+    assert [n.pitch for n in line] == [33, 42, 35]
+    assert [n.pitch for n in rest] == [45, 49, 64]
+
+
+def test_dotted_pattern_is_not_taken_for_the_beat():
+    """3+3+2-Muster bei 130 BPM wurde als 87 BPM gelesen."""
+    from notenscanner.audio import SR
+
+    def grid(eighth, hits, length):
+        y, notes = np.zeros(int(SR * eighth * length) + SR), []
+        rng = np.random.default_rng(0)
+        for i in range(length):
+            if i % 8 in hits:
+                a = int(i * eighth * SR)
+                y[a:a + 800] += rng.normal(size=800) * np.linspace(1, 0, 800) * hits[i % 8]
+                notes.append(Note(i * eighth, i * eighth + 0.2, 50 + i % 8, hits[i % 8]))
+        env = rhythm.onset_envelope(y, notes)
+        beats = np.arange(0, len(y) / SR, eighth * 3)        # punktierte Viertel als Schlag
+        return rhythm._fix_dotted(env, len(y) / SR, notes, beats, 60 / (eighth * 3))[1]
+
+    eighth = 60 / 130 / 2
+    assert abs(grid(eighth, {0: 1.0, 2: .4, 3: .9, 4: .5, 6: .9}, 160) - 130) < 3

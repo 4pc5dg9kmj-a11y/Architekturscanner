@@ -110,6 +110,8 @@ def run(mp3: str | Path, out_dir: str | Path, opts: Options | None = None,
                     raw["Gesang 2"] = second
             else:
                 raw[name] = transcribe.transcribe(signal, params, report, line=line)
+        if raw.get("Begleitung") and "Bass" in raw:
+            raw["Bass"], raw["Begleitung"] = transcribe.fill_bass(raw["Bass"], raw["Begleitung"])
         if stems:
             # Takt und Tempo nur aus der Band: Gesang wird rhythmisch frei gestaltet
             y = sum(audio.load_audio(p) for k, p in stems.paths.items() if k != "vocals")
@@ -158,7 +160,8 @@ def run(mp3: str | Path, out_dir: str | Path, opts: Options | None = None,
     pdf_path = None
     if pdf:
         say("Erzeuge PDF", 0.93)
-        pdf_path = render_pdf(xml_path, out_dir / f"{stem}.pdf")
+        pdf_path = render_pdf(xml_path, out_dir / f"{stem}.pdf",
+                              score.chord_symbols(spec) if spec.chord_symbols else None)
 
     say("Fertig", 1.0)
     measures = len(sc.parts[0].getElementsByClass("Measure")) if sc.parts else 0
@@ -234,8 +237,11 @@ def _safe_name(s: str) -> str:
 
 # --- PDF ---------------------------------------------------------------------
 
-def render_pdf(xml_path: Path, pdf_path: Path) -> Path | None:
-    """PDF ueber MuseScore (bevorzugt) oder LilyPond erzeugen, falls installiert."""
+def render_pdf(xml_path: Path, pdf_path: Path, chords: list | None = None) -> Path | None:
+    """PDF ueber MuseScore (bevorzugt) oder LilyPond erzeugen, falls installiert.
+
+    ``chords``: Akkordsymbole aus ``score.chord_symbols`` fuer LilyPond.
+    """
     for exe in _musescore_candidates():
         if shutil.which(exe) or Path(exe).is_file():
             proc = subprocess.run([exe, "-o", str(pdf_path), str(xml_path)],
@@ -248,9 +254,11 @@ def render_pdf(xml_path: Path, pdf_path: Path) -> Path | None:
             subprocess.run(["musicxml2ly", "--no-beaming", "--no-stem-directions", "-o", str(ly), str(xml_path)],
                            capture_output=True, timeout=600)
             if ly.exists():
-                # musicxml2ly schreibt Dur/Moll als ":5"/":m5" (LilyPond: Powerchord "C5")
-                text = re.sub(r":(m?)5(?=[\s}|])", lambda m: ":m" if m.group(1) else "",
-                              ly.read_text(encoding="utf-8"))
+                text = ly.read_text(encoding="utf-8")
+                if chords:
+                    # musicxml2ly verrueckt Akkordsymbole, sobald ein Pausentakt kommt
+                    line = _lily_chords(chords)
+                    text = re.sub(r"\\chordmode\s*\{[^{}]*\}", lambda _: line, text)
                 # Leere Takte einzeln zeigen, sonst draengen sich ihre Akkordsymbole
                 text = text.replace("skipBars = ##t", "skipBars = ##f")
                 ly.write_text(text, encoding="utf-8")
@@ -262,6 +270,26 @@ def render_pdf(xml_path: Path, pdf_path: Path) -> Path | None:
                     shutil.copy(out, pdf_path)
                     return pdf_path
     return None
+
+
+def _lily_chords(chords: list) -> str:
+    """Akkordzeile in LilyPond-Schreibweise, z. B. ``fis4*4:m a4*2``."""
+    parts: list[list] = []                       # [Name, Dauer]
+    for *_, dur, name in chords:
+        if parts and parts[-1][0] == name:
+            parts[-1][1] += dur
+        else:
+            parts.append([name, dur])
+    out = []
+    for name, dur in parts:
+        length = f"4*{round(dur)}"
+        if not name:
+            out.append("s" + length)
+            continue
+        step, sign, suffix = re.fullmatch(r"([A-G])([#-]?)(.*)", name).groups()
+        root = step.lower() + {"#": "is", "-": "es", "": ""}[sign]
+        out.append(root + length + (f":{suffix}" if suffix else ""))
+    return "\\chordmode { " + " ".join(out) + " }"
 
 
 def _musescore_candidates() -> list[str]:

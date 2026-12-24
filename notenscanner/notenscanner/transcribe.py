@@ -353,6 +353,37 @@ def drop_bleed(notes: list[Note], y: np.ndarray, level: float = 0.12) -> list[No
     return [n for n, x in zip(notes, loud) if x >= limit]
 
 
+def fill_bass(bass: list[Note], other: list[Note], top: int = 50,
+              gap: float = 0.6) -> tuple[list[Note], list[Note]]:
+    """Luecken der Bassspur mit den tiefsten Toenen der Begleitung fuellen.
+
+    Synthesizer- und Klavierbaesse landen bei der Trennung oft streckenweise in
+    der Begleitung. Rueckgabe: (Bass, Begleitung ohne die verschobenen Noten).
+    """
+    bass = sorted(bass, key=lambda n: n.start)
+    ends = [0.0] + [n.end for n in bass]
+    starts = [n.start for n in bass] + [float("inf")]
+    holes = [(a, b) for a, b in zip(ends, starts) if b - a >= gap]
+    low = sorted((n for n in other if n.pitch <= top), key=lambda n: (n.start, n.pitch))
+    moved: list[Note] = []
+    for a, b in holes:
+        for n in low:
+            if n.start < a - _TOGETHER or n.start > b - gap / 2:
+                continue
+            last = moved[-1] if moved else None
+            if last and n.start - last.start < _TOGETHER:
+                continue                         # gleichzeitig: der tiefere steht schon da
+            if last and n.start < last.end - _TOGETHER and n.pitch > last.pitch:
+                continue                         # Bass klingt noch darunter
+            moved.append(n)
+    taken = {id(n) for n in moved}
+    line = [Note(n.start, n.end, n.pitch, n.velocity) for n in moved] + bass
+    line.sort(key=lambda n: n.start)
+    for n, after in zip(line, line[1:]):         # einstimmig halten
+        n.end = max(min(n.end, after.start), n.start + 0.05)
+    return line, [n for n in other if id(n) not in taken]
+
+
 def drop_fills(notes: list[Note], leap: int = 10, longest: float = 1.3) -> list[Note]:
     """Kurze Einwuerfe weit unter der Gesangslinie entfernen.
 

@@ -6,6 +6,8 @@ import math
 from collections import defaultdict
 from dataclasses import dataclass, field
 
+import numpy as np
+
 from .harmony import chord_sequence, spell
 from .rhythm import QNote
 
@@ -193,21 +195,26 @@ def build_score(spec: ScoreSpec):
     # Erst jetzt: Vor der Takteinteilung eingefuegte Symbole gelten in music21 als
     # klingende Akkorde und erzeugen Pausen, die ueber den Noten liegen.
     if spec.chord_symbols and score.parts:
-        _add_chord_symbols(score.parts[0], spec, bars, harmony)
+        _add_chord_symbols(score.parts[0], chord_symbols(spec), harmony)
     return score
 
 
-def _add_chord_symbols(part, spec: ScoreSpec, bars, harmony) -> None:
-    """Akkordsymbole je halbem Takt (nur bei Akkordwechsel) eintragen."""
+def chord_symbols(spec: ScoreSpec) -> list[tuple[int, float, float, str | None]]:
+    """Akkorde je halbem Takt als (Taktnummer ab 0, Stelle im Takt, Dauer, Name)."""
     notes = spec.harmony_notes or [n for st in spec.staves for n in st.notes]
-    spots = []                                   # (Taktnummer, Stelle im Takt)
-    for i, (_, length) in enumerate(bars):
-        spots += [(i, 0.0), (i, 2.0)] if length >= 4 else [(i, 0.0)]
-    edges = [bars[i][0] + pos for i, pos in spots] + [sum(bars[-1])]
+    spots = []
+    for i, (_, length) in enumerate(spec.bar_list()):
+        spots += [(i, 0.0, 2.0), (i, 2.0, length - 2.0)] if length >= 4 else [(i, 0.0, float(length))]
+    edges = np.cumsum([0.0] + [dur for *_, dur in spots])
     names = chord_sequence(notes, edges, spec.sharps)
+    return [(*spot, name) for spot, name in zip(spots, names)]
+
+
+def _add_chord_symbols(part, chords, harmony) -> None:
+    """Akkordsymbole eintragen, nur bei Akkordwechsel."""
     prev = None
     measures = list(part.getElementsByClass("Measure"))
-    for (bar, pos), name in zip(spots, names):
+    for bar, pos, _, name in chords:
         if name and name != prev:
             try:
                 cs = harmony.ChordSymbol(name)
