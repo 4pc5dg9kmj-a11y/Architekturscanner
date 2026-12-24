@@ -1,5 +1,5 @@
 /* Service Worker: App offline verfügbar machen (Seite und Icon), Geodaten immer live */
-const CACHE = 'grundriss-v5';
+const CACHE = 'grundriss-v6';
 const FILES = ['./', './manifest.webmanifest', './icon.svg'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(k => Promise.all(k.filter(n => n.startsWith('grundriss-') && n !== CACHE).map(n => caches.delete(n)))).then(() => self.clients.claim())); });

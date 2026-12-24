@@ -683,7 +683,7 @@ const K = b => 1 + b.factor / 100;
 function corrT(b) { return R().flurW + (b.wTr ?? b.wIn) / 2 + (b.type === 'einbund' ? 0 : b.wIn / 2); } // Flurwand zur Wohnzone ist tragend
 function areaOf(id, b) { const r = roomById(id); return r ? Math.max(0.5, r.area) * K(b) : 0; }
 function minW(id, b) { const r = roomById(id); return r ? catRule(r.cat).mw + b.wIn : 0; }
-const lenOf = (id, b, d) => Math.max(areaOf(id, b) / (d || 1), minW(id, b));
+const lenOf = (id, b, d) => { const r = roomById(id); return Math.max(areaOf(id, b) / (d || 1), minW(id, b), r && b.mode === 'auto' && d < 7 ? (d - b.wIn / 2) / catRule(r.cat).mr + b.wIn + 0.01 : 0); }; // nicht schlauchiger als erlaubt
 const stairW = b => stairDims().w + b.wIn;
 const headW = (ids, b, D) => ids.length ? Math.max(sum(ids.map(id => areaOf(id, b))) / D, ...ids.map(id => minW(id, b))) : 0;
 function naturalLen(f, b, P, D, dA, dB) {
@@ -1322,9 +1322,16 @@ function improve(g, rnd, n) {
 }
 /* Planen und einpassen; passt der Mittelflur nicht aufs Grundstück, den schmaleren Seitenflur versuchen */
 function genFit() {
-  applyGen(generateAll()); commit(); if (!fitBad || S.b.mode !== 'auto' || S.b.type !== 'zweibund' || baufenster().length < 3) return;
-  const keep = snap(); S.b.type = 'einbund'; S.b.stairZone = 'A'; S.plans = {}; recompute(); applyGen(generateAll()); commit();
-  if (fitBad) { restore(keep); commit(); } else toast('Schmales Grundstück: mit Seitenflur geplant');
+  const t0 = performance.now(), hard = () => allIssues().filter(i => !i.soft).length + (fitBad ? 20 : 0), one = S.b.type;
+  applyGen(generateAll()); commit(); let n = hard(); if (!n || S.b.mode !== 'auto' || baufenster().length < 3) return;
+  /* enge Grundstücke: gleich längs bzw. mit Seitenflur planen, statt ein fertiges Haus zu drehen und zu stauchen */
+  let best = snap(); const a0 = S.b.angle, bf = baufenster(), cx = sum(bf.map(q => q[0])) / bf.length, cy = sum(bf.map(q => q[1])) / bf.length, was = n;
+  for (const [type, da] of [[one, 90], ['einbund', 90], ['zweibund', 0], ['einbund', 0], ['einbund', 90], ['zweibund', 90]]) {
+    if (performance.now() - t0 > 6000) break;
+    S.b = { ...S.b, type, angle: normAng(a0 + da), cx, cy, stairZone: type === 'einbund' ? 'A' : 'B' }; S.plans = {}; recompute(); applyGen(generateAll()); commit();
+    const k = hard(); if (k < n) { n = k; best = snap(); } if (!n) break;
+  }
+  restore(best); commit(true); if (n < was && S.b.type !== one) toast(S.b.type === 'einbund' ? 'Schmales Grundstück: mit Seitenflur geplant' : 'Mit Mittelflur geplant');
 }
 function applyGen(g) { S.plans = g.P; Object.assign(S.b, { dA: g.b.dA, dB: g.b.dB, stairX: g.b.stairX, stairZone: g.b.stairZone, angle: g.b.angle }); variants.floor = -1; }
 function normAng(a) { return ((a + 180) % 360 + 360) % 360 - 180; }
@@ -4076,7 +4083,7 @@ $('wizBox').addEventListener('click', e => {
     if (wizStep === 0) { if (wizBusy) { wizReq++; wizBusy = wizGo = false; S.plot = defaultState().plot; S.ctx.polys = []; bfCache = null; }
       if ((PJ.plot === 'live' && S.plot.src !== 'live') || (PJ.plot === 'datei' && S.plot.src !== 'datei')) { PJ.plot = 'none'; PJ.plotInfo = ''; toast('Kein Flurstück übernommen. Geplant wird mit einem Beispielgrundstück, das echte lässt sich im Tab „Lage“ nachtragen.'); }
       PJ.addr = $('wAddr').value || PJ.addr; if (!PJ.land) { const d = landFromAddress(PJ.addr); if (d) { PJ.land = d.land; PJ.landSrc = d.src; R().land = d.land; } } if (!PJ.land) { toast('Bitte Bundesland wählen oder Adresse mit PLZ eingeben.'); renderWiz(); return; } wizApplyPlot(); }
-    if (wizStep === WIZ.length - 1) { wizFinish(); return; }
+    if (wizStep === WIZ.length - 1) { b.disabled = true; b.textContent = 'Wird geplant …'; setTimeout(() => { try { wizFinish(); } catch (err) { console.error(err); toast('Das hat nicht geklappt. Bitte Angaben prüfen und erneut versuchen.'); if (PJ) renderWiz(); } }, 40); return; }
     wizDown = false; wizStep++; renderWiz(); $('wizBox').scrollTop = 0; wizHead();
   }
 });
