@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import shutil
 import subprocess
 import sys
@@ -56,11 +57,31 @@ def read_metadata(path: str | Path) -> Metadata:
 
 
 def load_audio(path: str | Path, sr: int = SR) -> np.ndarray:
-    """MP3/WAV/FLAC/... als Mono-Signal laden."""
-    import librosa
+    """MP3/WAV/FLAC/OGG (direkt) bzw. M4A u. a. (ueber ffmpeg) als Mono-Signal laden."""
+    import soundfile as sf
+    from scipy.signal import resample_poly
 
-    y, _ = librosa.load(str(path), sr=sr, mono=True)
+    try:
+        y, rate = sf.read(str(path), dtype="float32", always_2d=True)
+    except (sf.LibsndfileError, RuntimeError):
+        return _load_with_ffmpeg(path, sr)
+    y = y.mean(axis=1)
+    if rate != sr:
+        g = math.gcd(rate, sr)
+        y = resample_poly(y, sr // g, rate // g).astype(np.float32)
     return y
+
+
+def _load_with_ffmpeg(path: str | Path, sr: int) -> np.ndarray:
+    if not shutil.which("ffmpeg"):
+        raise RuntimeError("Dieses Format braucht ffmpeg (nicht installiert). "
+                           "MP3, WAV, FLAC und OGG gehen auch ohne.")
+    proc = subprocess.run(
+        ["ffmpeg", "-v", "error", "-i", str(path), "-vn", "-ac", "1", "-ar", str(sr),
+         "-f", "f32le", "-"], capture_output=True)
+    if proc.returncode != 0 or not proc.stdout:
+        raise RuntimeError("Die Datei konnte nicht als Audio gelesen werden.")
+    return np.frombuffer(proc.stdout, dtype=np.float32).copy()
 
 
 def demucs_available() -> bool:

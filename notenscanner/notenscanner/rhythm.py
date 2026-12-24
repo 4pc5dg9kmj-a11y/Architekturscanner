@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import numpy as np
+from scipy.ndimage import gaussian_filter1d, maximum_filter1d
 
 from .audio import SR
 from .transcribe import Note
@@ -30,32 +31,117 @@ class BeatGrid:
         return out
 
 
-def detect_beats(y: np.ndarray, bpm: float | None = None) -> tuple[np.ndarray, float]:
-    """Schlagzeitpunkte ermitteln. Mit ``bpm`` wird ein festes Raster genutzt."""
-    import librosa
+_HOP = 256
+_FPS = SR / _HOP
 
-    onset_env = librosa.onset.onset_strength(y=y, sr=SR)
-    duration = len(y) / SR
-    if bpm:
-        # Festes Tempo: nur die Phase (Lage des ersten Schlags) bestimmen.
-        _, frames = librosa.beat.beat_track(onset_envelope=onset_env, sr=SR, bpm=bpm,
-                                            tightness=400)
-        period = 60.0 / bpm
-        times = librosa.frames_to_time(frames, sr=SR)
-        phase = float(np.median(np.mod(times, period))) if len(times) else 0.0
-        beats = np.arange(phase, duration + period, period)
-        return beats, float(bpm)
 
-    tempo, frames = librosa.beat.beat_track(onset_envelope=onset_env, sr=SR, trim=False)
-    beats = librosa.frames_to_time(frames, sr=SR)
-    tempo = float(np.atleast_1d(tempo)[0])
-    if len(beats) < 4:
-        period = 60.0 / (tempo or 120.0)
-        beats = np.arange(0.0, duration + period, period)
+def onset_envelope(y: np.ndarray, notes: list[Note]) -> np.ndarray:
+    """Einsatzstaerke je Frame: Klangaenderung im Spektrum plus erkannte Noten.
+
+    Das Spektrum erfasst auch Schlagzeug, die Noten auch weiche Einsaetze
+    (Streicher, Gesang), die im Spektrum kaum auffallen.
+    """
+    size = 1024
+    n = max(len(y) // _HOP + 1, 8)
+    padded = np.pad(y, (size // 2, size + _HOP))
+    window = np.hanning(size).astype(np.float32)
+    # 40 logarithmisch verteilte Frequenzbaender
+    edges = np.unique(np.geomspace(2, size // 2, 41).astype(int))
+    bands = np.empty((n, len(edges) - 1), np.float32)
+    view = np.lib.stride_tricks.sliding_window_view(padded, size)[::_HOP]
+    for i in range(0, n, 2048):
+        spec = np.abs(np.fft.rfft(view[i:min(i + 2048, n)] * window, axis=1))
+        bands[i:i + len(spec)] = np.add.reduceat(spec, edges[:-1], axis=1)
+    bands = np.log1p(10 * bands / (bands.mean() + 1e-9))
+    flux = np.zeros(n)
+    flux[2:] = np.maximum(bands[2:] - bands[:-2], 0).mean(axis=1)
+
+    hits = np.zeros(n)
+    if notes:
+        at = np.clip(np.rint([x.start * _FPS for x in notes]).astype(int), 0, n - 1)
+        np.add.at(hits, at, [x.velocity for x in notes])
+        hits = gaussian_filter1d(np.sqrt(hits), 2.0)
+    return _normalize(flux) + _normalize(hits)
+
+
+def _normalize(x: np.ndarray) -> np.ndarray:
+    """Oertlichen Mittelwert abziehen und auf Streuung 1 bringen."""
+    x = x - gaussian_filter1d(x, _FPS)
+    return x / (x.std() + 1e-9)
+
+
+def _tempo_candidates(env: np.ndarray, count: int = 5) -> list[tuple[float, float]]:
+    """Moegliche Tempi (Bewertung, BPM) aus der Selbstaehnlichkeit der Einsaetze."""
+    size = 2 * len(env)
+    spec = np.fft.rfft(env, size)
+    acf = np.fft.irfft(spec * np.conj(spec), size)[:len(env)]
+    acf /= np.arange(len(env), 0, -1) * (acf[0] / len(env) + 1e-9)
+    acf[int(len(env) * 0.8):] = 0
+    bpms = np.geomspace(45, 210, 400)
+    lags = 60 * _FPS / bpms
+    lag_axis = np.arange(len(acf))
+    score = sum(np.interp(lags * k, lag_axis, acf) / 4 for k in (1, 2, 3, 4))
+    score *= np.exp(-0.5 * (np.log2(bpms / _TYPICAL_BPM) / 0.9) ** 2)
+    peaks = [i for i in range(1, len(bpms) - 1)
+             if score[i] >= score[i - 1] and score[i] > score[i + 1]]
+    peaks.sort(key=lambda i: -score[i])
+    return [(float(score[i]), float(bpms[i])) for i in peaks[:count]] or [(0.0, 120.0)]
+
+
+_TYPICAL_BPM = 115.0
+
+
+def _track(env: np.ndarray, bpm: float, stiffness: float = 100.0) -> np.ndarray:
+    """Beste Schlagfolge nahe am Tempo ``bpm`` (dynamische Programmierung).
+
+    ``stiffness``: wie stark Abweichungen vom Tempo bestraft werden.
+    """
+    period = 60 * _FPS / bpm
+    env = gaussian_filter1d(env, period / 32)
+    env = env / (env.std() + 1e-9)
+    offsets = np.arange(-round(1.6 * period), -round(0.6 * period) + 1)
+    penalty = -stiffness * np.log(-offsets / period) ** 2
+    n = len(env)
+    total = env.copy()
+    back = np.full(n, -1)
+    for t in range(n):
+        lo = t + offsets[0]
+        first = max(0, -lo)
+        if first >= len(offsets):
+            continue
+        prev = total[lo + first:t + offsets[-1] + 1] + penalty[first:]
+        j = int(prev.argmax())
+        if prev[j] > 0:
+            total[t] += prev[j]
+            back[t] = lo + first + j
+    tail = max(0, n - round(period))
+    t = tail + int(total[tail:].argmax())
+    beats = []
+    while t >= 0:
+        beats.append(t)
+        t = back[t]
+    return np.array(beats[::-1]) / _FPS
+
+
+def detect_beats(env: np.ndarray, duration: float,
+                 bpm: float | None = None) -> tuple[np.ndarray, float]:
+    """Schlagzeitpunkte ermitteln. Mit ``bpm`` ist das Tempo vorgegeben."""
+    if bpm is None:
+        bpm = _tempo_candidates(env)[0][1]
+        beats = _track(env, bpm)
     else:
-        beats = _extend_beats(beats, duration)
-    bpm_est = 60.0 / float(np.median(np.diff(beats)))
-    return beats, bpm_est
+        beats = _track(env, bpm, stiffness=400.0)
+    if len(beats) < 4:
+        beats = np.arange(0.0, duration + 60 / bpm, 60 / bpm)
+    # Einzelne Schlaege zittern um 1-2 Frames; leicht glaetten
+    if len(beats) >= 9:
+        smooth = gaussian_filter1d(beats - np.linspace(beats[0], beats[-1], len(beats)), 1.0)
+        beats = smooth + np.linspace(beats[0], beats[-1], len(beats))
+    period = float(np.median(np.diff(beats)))
+    # Tempo ueber die ganze Laenge gemittelt ist genauer als ein Einzelabstand
+    gaps = np.diff(beats)
+    steady = gaps[np.abs(gaps - period) < 0.15 * period]
+    return _extend_beats(beats, duration), 60.0 / float(steady.mean())
 
 
 def _extend_beats(beats: np.ndarray, duration: float) -> np.ndarray:
@@ -66,58 +152,85 @@ def _extend_beats(beats: np.ndarray, duration: float) -> np.ndarray:
     return np.concatenate([head, beats, tail])
 
 
-def detect_meter(notes: list[Note], beats: np.ndarray, y: np.ndarray,
+def _beat_strength(notes: list[Note], grid: BeatGrid, env: np.ndarray) -> np.ndarray:
+    """Wie sehr klingt jeder Schlag nach einer "Eins"?"""
+    n = len(grid.beats)
+    start = grid.time_to_beat([x.start for x in notes])
+    length = np.clip(grid.time_to_beat([x.end for x in notes]) - start, 0, 4)
+    at = np.rint(start).astype(int)
+    on_beat = (np.abs(start - at) < 0.2) & (at >= 0) & (at < n)
+    pitch = np.array([x.pitch for x in notes])
+    vel = np.array([x.velocity for x in notes])
+
+    bass, long = np.zeros(n), np.zeros(n)
+    chroma = np.zeros((n, 12))
+    low = np.full(n, 999)
+    np.minimum.at(low, at[on_beat], pitch[on_beat])
+    floor = np.percentile(pitch, 35)
+    for i in np.flatnonzero(on_beat):
+        b = at[i]
+        long[b] = max(long[b], length[i])
+        if pitch[i] == low[b] and pitch[i] <= floor:
+            bass[b] = max(bass[b], length[i])
+    for s, l, p, v in zip(start, length, pitch, vel):       # klingende Toene je Schlag
+        for b in range(max(0, int(s + 0.1)), min(n, int(np.ceil(s + l - 0.1)))):
+            chroma[b, p % 12] += v * (min(s + l, b + 1) - max(s, b))
+    # Harmoniewechsel: Klang ab diesem Schlag gegen Klang davor
+    pad = np.pad(chroma, ((2, 2), (0, 0)))
+    before = pad[1:-3] + 0.5 * pad[:-4]
+    after = pad[2:-2] + 0.5 * pad[3:-1]
+    norm = np.linalg.norm(before, axis=1) * np.linalg.norm(after, axis=1)
+    change = np.where(norm > 0, 1 - (before * after).sum(1) / (norm + 1e-9), 0)
+
+    frames = np.clip(np.rint(grid.beats * _FPS).astype(int), 0, len(env) - 1)
+    loud = maximum_filter1d(env, 5)[frames]
+    sounding = (grid.beats >= notes[0].start - 0.1) & (grid.beats <= max(x.start for x in notes) + 0.1)
+    total = np.zeros(n)
+    for weight, x in zip(_WEIGHTS, (change, bass, long, loud)):
+        used = x[sounding]
+        total += weight * np.where(sounding, (x - used.mean()) / (used.std() + 1e-9), 0)
+    return total
+
+
+_WEIGHTS = (0.5, 0.4, 1.0, 0.6)   # Harmoniewechsel, Bass, lange Toene, Lautstaerke
+
+
+def detect_meter(notes: list[Note], beats: np.ndarray, env: np.ndarray,
                  beats_per_bar: int | None = None) -> tuple[int, int]:
-    """Taktart (3 oder 4 Schlaege) und Lage der ersten "1" schaetzen.
-
-    Betonte Zaehlzeiten erkennt man an Basstoenen, neuen Akkorden und
-    lauten Einsaetzen; das Raster mit dem deutlichsten Akzentmuster gewinnt.
-    """
-    import librosa
-
-    onset_env = librosa.onset.onset_strength(y=y, sr=SR)
-    frames = np.clip(librosa.time_to_frames(beats, sr=SR), 0, len(onset_env) - 1)
-    accent = onset_env[frames].astype(float)
-    accent /= accent.max() + 1e-9
-
-    # Basstoene und Notendichte je Schlag
-    bass = np.zeros(len(beats))
-    dens = np.zeros(len(beats))
-    if notes:
-        grid = BeatGrid(beats, 0, 4, 0)
-        pos = np.rint(grid.time_to_beat([n.start for n in notes])).astype(int)
-        for n, p in zip(notes, pos):
-            if 0 <= p < len(beats):
-                dens[p] += n.velocity
-                if n.pitch < 55:
-                    bass[p] += n.velocity * n.dur
-    for arr in (bass, dens):
-        if arr.max() > 0:
-            arr /= arr.max()
-    strength = accent + 1.5 * bass + 0.5 * dens
-
-    candidates = [beats_per_bar] if beats_per_bar else [4, 3]
-    best = (-np.inf, 4, 0)
-    for m in candidates:
+    """Taktart (3 oder 4 Schlaege) und Lage der ersten "Eins" bestimmen."""
+    if not notes:
+        return beats_per_bar or 4, 0
+    strength = _beat_strength(notes, BeatGrid(beats, 0, 4, 0), env)
+    first = int(np.argmax(beats >= notes[0].start - 0.1))
+    last = int(np.searchsorted(beats, max(x.start for x in notes) + 0.1))
+    index = np.arange(len(beats))
+    inside = (index >= first) & (index < last)
+    best = (-np.inf, beats_per_bar or 4, 0)
+    for m in ([beats_per_bar] if beats_per_bar else [4, 3]):
         for phase in range(m):
-            on = strength[phase::m]
-            off = np.delete(strength, np.arange(phase, len(strength), m))
-            if len(on) < 2 or len(off) < 2:
+            one = inside & (index % m == phase)
+            rest = inside & ~one
+            if one.sum() < 2 or rest.sum() < 2:
                 continue
-            score = on.mean() - off.mean()
+            # Unterschied in Standardfehlern, damit 3er- und 4er-Takt vergleichbar sind
+            spread = np.sqrt(strength[one].var() / one.sum() + strength[rest].var() / rest.sum())
+            score = (strength[one].mean() - strength[rest].mean()) / (spread + 1e-9)
             if m == 4:
-                # Halbe Taktbetonung (Zaehlzeit 3) staerkt die 4/4-Hypothese
-                score += 0.3 * (strength[phase + 2::m].mean() - off.mean())
+                score += _FOUR_BONUS
             if score > best[0]:
                 best = (score, m, phase)
-    _, m, phase = best
-    return m, phase
+    return best[1], best[2]
+
+
+_FOUR_BONUS = 1.0   # 4/4 ist deutlich haeufiger als 3/4
 
 
 def build_grid(y: np.ndarray, notes: list[Note], bpm: float | None = None,
                beats_per_bar: int | None = None) -> BeatGrid:
-    beats, bpm_est = detect_beats(y, bpm)
-    m, phase = detect_meter(notes, beats, y, beats_per_bar)
+    notes = sorted(notes, key=lambda n: n.start)
+    env = onset_envelope(y, notes)
+    beats, bpm_est = detect_beats(env, len(y) / SR, bpm)
+    m, phase = detect_meter(notes, beats, env, beats_per_bar)
     return BeatGrid(beats=beats, bpm=bpm_est, beats_per_bar=m, first_downbeat=phase)
 
 

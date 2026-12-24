@@ -13,11 +13,11 @@ Weiterbearbeiten in MuseScore, Sibelius, Finale, Dorico …) und **MIDI**.
 |---|---|
 | 1. Instrumente trennen *(optional, Besetzung „Band“)* | [Demucs](https://github.com/facebookresearch/demucs) zerlegt das Lied in Gesang, Bass, Schlagzeug, Rest |
 | 2. Noten erkennen | [Basic-Pitch](https://github.com/spotify/basic-pitch) (Spotify) – neuronales Netz für mehrstimmige Musik, läuft auf der CPU (ONNX) |
-| 3. Geistertöne entfernen | Unteroktaven, die nur aus Obertönen „erraten“ wurden, werden verworfen |
-| 4. Tempo und Schläge | Beat-Tracking (librosa); folgt auch Tempo-Schwankungen |
-| 5. Taktart und „die Eins“ | Akzentmuster aus Basstönen, Akkordwechseln und lauten Einsätzen → 3/4 oder 4/4, inkl. Auftakt |
+| 3. Geistertöne entfernen | unsichere, leise Noten und aus Obertönen „erratene“ Unteroktaven werden verworfen |
+| 4. Tempo und Schläge | eigenes Beat-Tracking aus Klangänderungen und erkannten Noten; folgt auch Tempo-Schwankungen |
+| 5. Taktart und „die Eins“ | Akzentmuster aus Harmoniewechseln, Basstönen, langen Tönen und lauten Einsätzen → 3/4 oder 4/4, inkl. Auftakt |
 | 6. Quantisieren | Noten auf Sechzehntel- bzw. Achtelraster (optional Triolen) |
-| 7. Tonart | Krumhansl-Schmuckler-Verfahren → Vorzeichen und richtige Schreibweise (ais/b) |
+| 7. Tonart | Vergleich mit Dur-/Moll-Profilen (Kostka/Payne) → Vorzeichen und richtige Schreibweise (ais/b) |
 | 8. Akkordsymbole | je halbem Takt, z. B. `Am`, `G7`, `Fmaj7` |
 | 9. Notensatz | Melodie-System, Klavier (rechte/linke Hand), Bass → MusicXML/MIDI ([music21](https://web.mit.edu/music21/)), PDF über MuseScore oder LilyPond |
 
@@ -30,7 +30,8 @@ Weiterbearbeiten in MuseScore, Sibelius, Finale, Dorico …) und **MIDI**.
 
 ## Installation
 
-Voraussetzungen: **Python 3.10 – 3.12** und **ffmpeg** (zum Lesen von MP3).
+Voraussetzungen: **Python 3.10 oder neuer** (getestet mit 3.11 – 3.13). **ffmpeg** nur für M4A nötig;
+MP3, WAV, FLAC und OGG gehen ohne.
 
 ```bash
 # Linux / macOS
@@ -84,17 +85,25 @@ zum Anhören des Ergebnisses.
 
 ## Wie genau ist das?
 
-Gemessen an Klavieraufnahmen mit bekannten Originalnoten (Bach-Choral BWV 66.6,
-Joplin „Maple Leaf Rag“, komplett):
+Gemessen an 26 zufällig gezogenen Stücken (Bach, Mozart, Haydn, Beethoven u. a.),
+die **nicht** zum Einstellen benutzt wurden. Die MP3s wurden mit einem
+Software-Synthesizer aus bekannten Noten erzeugt (Klavier, Streicher,
+Band-Klänge, teils mit Schlagzeug). **Echte Studioaufnahmen mit Gesang, Hall und
+Effekten sind schwieriger und wurden nicht gemessen.**
 
-| | Bach-Choral | Maple Leaf Rag (2:12 min) |
+| | Version 1.0 | Version 1.1 |
 |---|---|---|
-| Richtig erkannte Noten (Recall) | 91 % | 88 % |
-| Davon korrekt (Precision) | 74 % | 75 % |
-| Tempo | 95,7 BPM (Original 96) | 117,5 BPM (Original 100 → 120) |
-| Tonart | fis-Moll ✓ | As-Dur ✓ |
-| Taktart | 4/4 ✓ | 4/4 (Original 2/4 – gleichwertig, doppelt so lange Takte) |
-| Rechenzeit inkl. PDF (CPU) | ~8 s | ~20 s |
+| Gesetzte Noten, die stimmen (Precision) | 68 % | 84 % |
+| Gefundene Originalnoten (Recall) | 83 % | 79 % |
+| Note **und** Platz im Takt richtig (F1, fertiger Notensatz) | 38 % | 52 % |
+| Melodiestimme richtig (F1, bei bekanntem Tempo) | 50 % | 63 % |
+| Tempo richtig (±4 %) | 69 % | 85 % |
+| Taktart richtig (2/4 als 4/4 zählt als richtig) | 62 % | 92 % |
+| Vorzeichen (Tonart) richtig | 50 % | 85 % |
+
+Häufigster Restfehler: Das Tempo wird halb oder doppelt so schnell gelesen, oder
+die „Eins“ sitzt auf dem falschen Schlag. Dann hilft `--tempo` bzw. `--takt`.
+Ein 4-Minuten-Lied braucht rund 15 Sekunden (4 CPU-Kerne, inkl. PDF).
 
 **Ehrlich gesagt:** Automatische Transkription ist nie perfekt. Am besten
 klappt es bei Klavier, Gitarre und klar abgemischten Liedern. Bei dichten

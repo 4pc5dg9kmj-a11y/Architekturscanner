@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import importlib.util
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -73,6 +75,30 @@ def test_melody_extraction_skips_lower_notes_under_held_tone():
     assert len(accomp) == 2
 
 
+def test_melody_prefers_upper_voice_over_louder_accompaniment():
+    notes = [QNote(0, 1, 73, 0.5), QNote(0, 1, 64, 0.6), QNote(0, 1, 57, 0.8)]
+    assert [n.pitch for n in score.extract_melody(notes)[0]] == [73]
+
+
+def test_chord_symbols_do_not_add_rests(tmp_path):
+    """Symbole mitten im Takt hatten Pausen erzeugt, die ueber den Noten lagen."""
+    from music21 import converter
+
+    roots = [48, 53, 55, 57]           # Akkordwechsel alle zwei Schlaege
+    melody = [QNote(i, 1, 72 + i % 3, 0.8) for i in range(16)]
+    chords = [QNote(i * 2, 2, roots[i % 4] + d, 0.8) for i in range(8) for d in (0, 4, 7)]
+    sc = score.build_score(score.ScoreSpec("T", "", 100, 4, "C", 0, staves=[
+        score.StaffSpec("Melodie", melody, "treble", "top"),
+        score.StaffSpec("Klavier", chords, "bass", group="Klavier")]))
+    path = tmp_path / "t.musicxml"
+    sc.write("musicxml", fp=str(path))
+    part = converter.parse(str(path)).parts[0]
+    symbols = list(part.recurse().getElementsByClass("ChordSymbol"))
+    assert {float(c.offset) for c in symbols} == {0.0, 2.0}
+    assert not list(part.recurse().getElementsByClass("Rest"))
+    assert not list(part.recurse().getElementsByClass("Voice"))
+
+
 def test_german_key_labels():
     assert [pipeline._key_label(k) for k in ("A-", "f#", "B-", "B", "e-")] == \
         ["As-Dur", "fis-Moll", "B-Dur", "H-Dur", "es-Moll"]
@@ -109,9 +135,13 @@ def _synth_song(path: Path, bpm: float = 100.0) -> list[int]:
     return melody
 
 
+needs_model = pytest.mark.skipif(importlib.util.find_spec("basic_pitch") is None,
+                                 reason="Modell (basic-pitch) fehlt")
+
+
+@needs_model
 @pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg fehlt")
 def test_end_to_end_mp3(tmp_path):
-    pytest.importorskip("basic_pitch")
     wav = tmp_path / "lied.wav"
     melody = _synth_song(wav)
     mp3 = tmp_path / "lied.mp3"
@@ -129,3 +159,61 @@ def test_end_to_end_mp3(tmp_path):
     got = [n.pitch.midi for n in sc.parts[0].recurse().notes if n.isNote]
     hits = sum(a == b for a, b in zip(got, melody))
     assert hits >= 0.8 * len(melody), got
+
+
+@needs_model
+def test_note_sounding_until_the_very_end():
+    """Ein Ton, der erst am Dateiende abbricht, darf nicht zum Absturz fuehren."""
+    from notenscanner.transcribe import transcribe
+
+    t = np.arange(22050 * 2) / 22050
+    y = np.concatenate([np.zeros(4000), 0.5 * np.sin(2 * np.pi * 440 * t)]).astype(np.float32)
+    assert 69 in {n.pitch for n in transcribe(y)}
+
+
+def test_no_fragile_dependencies_are_imported():
+    """librosa/numba/resampy haben neue Installationen lahmgelegt (pkg_resources)."""
+    code = ("import sys, notenscanner.pipeline, notenscanner.transcribe as t; t._session();"
+            "bad = {'librosa', 'numba', 'resampy', 'basic_pitch', 'pkg_resources'};"
+            "sys.exit(', '.join(bad & set(sys.modules)) or 0)")
+    if importlib.util.find_spec("basic_pitch") is None:
+        code = code.replace("t._session();", "")
+    proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
+                          cwd=Path(__file__).parent.parent)
+    assert proc.returncode == 0, proc.stderr
+
+
+# --- Rhythmus: Takt und "Eins" -------------------------------------------------
+
+def _pattern(bpm: float, meter: int, pickup: int, bars: int = 12):
+    """Bass + Akkordwechsel auf der Eins, Melodie auf jedem Schlag."""
+    beat = 60 / bpm
+    notes, chords = [], [(48, 64, 67), (53, 65, 69), (55, 62, 71), (48, 64, 67)]
+    for i in range(bars * meter + pickup):
+        t = 0.3 + i * beat
+        k = i - pickup
+        notes.append(Note(t, t + beat * .9, 72 + i * 5 % 7, 0.6))
+        if k >= 0 and k % meter == 0:
+            notes += [Note(t, t + beat * meter * .95, p, 0.6) for p in chords[k // meter % 4]]
+    y = np.zeros(int((notes[-1].end + 1) * 22050), np.float32)
+    for n in notes:
+        a = int(n.start * 22050)
+        y[a:a + 2000] += 0.2 * np.hanning(2000) * np.sin(np.arange(2000) * 0.05 * n.pitch / 60)
+    return y, notes
+
+
+@pytest.mark.parametrize("bpm", [84, 120])
+@pytest.mark.parametrize("meter,pickup", [(4, 0), (4, 1), (4, 3), (3, 0), (3, 1)])
+def test_meter_tempo_and_pickup(bpm, meter, pickup):
+    y, notes = _pattern(bpm, meter, pickup)
+    grid = rhythm.build_grid(y, notes)
+    assert abs(grid.bpm / bpm - 1) < 0.02
+    assert grid.beats_per_bar == meter
+    q = rhythm.quantize(notes, grid)
+    basses = [n.offset for n in q if n.pitch < 60]
+    assert all(b % meter == 0 for b in basses)
+
+
+def test_given_tempo_is_used():
+    y, notes = _pattern(120, 4, 0)
+    assert abs(rhythm.build_grid(y, notes, bpm=60).bpm - 60) < 1.5

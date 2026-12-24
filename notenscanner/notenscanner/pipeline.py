@@ -78,17 +78,21 @@ def run(mp3: str | Path, out_dir: str | Path, opts: Options | None = None,
                 "Bass": stems.paths.get("bass"),
             }
         else:
-            sources = {"Gesamt": mp3}
+            sources = {"Gesamt": y}        # schon geladen
 
         raw: dict[str, list[transcribe.Note]] = {}
         for i, (name, path) in enumerate(sources.items()):
             if path is None:
                 continue
-            say(f"Erkenne Noten: {name}", 0.15 + 0.5 * i / len(sources))
+
+            def report(done: float, name=name, i=i) -> None:
+                say(f"Erkenne Noten: {name}", 0.15 + 0.5 * (i + done) / len(sources))
+
+            report(0.0)
             params = opts.transcribe
             if name == "Bass":
                 params = transcribe.TranscribeParams(**{**params.__dict__, "max_pitch": 67})
-            raw[name] = transcribe.transcribe(path, params)
+            raw[name] = transcribe.transcribe(path, params, report)
     finally:
         if stems:
             stems.cleanup()

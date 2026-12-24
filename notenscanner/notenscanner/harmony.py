@@ -6,9 +6,10 @@ import numpy as np
 
 from .rhythm import QNote
 
-# Krumhansl-Kessler-Tonartprofile
-_MAJOR = np.array([6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88])
-_MINOR = np.array([6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17])
+# Tonartprofile nach Kostka/Payne (wie haeufig jede Stufe in Dur/Moll klingt).
+# Im Vergleichstest treffsicherer als die bekannteren Krumhansl-Profile.
+_MAJOR = np.array([.748, .060, .488, .082, .670, .460, .096, .715, .104, .366, .057, .400])
+_MINOR = np.array([.712, .084, .474, .618, .049, .460, .105, .747, .404, .067, .133, .330])
 
 # Tonartnamen nach Vorzeichenzahl (Quintenzirkel): Index = Grundton-Tonklasse
 _MAJOR_NAMES = ["C", "D-", "D", "E-", "E", "F", "F#", "G", "A-", "A", "B-", "B"]
@@ -19,25 +20,30 @@ _SHARPS_MAJOR = [0, -5, 2, -3, 4, -1, 6, 1, -4, 3, -2, 5]
 
 
 def pitch_class_histogram(notes: list[QNote]) -> np.ndarray:
+    """Klanganteil je Tonklasse. Leise Noten zaehlen wenig: Unter ihnen sind die
+    meisten Fehlerkennungen. Sehr lange Toene zaehlen nicht beliebig viel."""
     h = np.zeros(12)
     for n in notes:
-        h[n.pitch % 12] += n.dur * (0.5 + n.velocity)
+        h[n.pitch % 12] += min(n.dur, 3.0) * n.velocity ** 2
     return h
 
 
 def detect_key(notes: list[QNote]) -> tuple[str, int]:
-    """Tonart nach Krumhansl-Schmuckler.
+    """Tonart durch Vergleich mit allen 24 Dur-/Moll-Profilen.
 
     Rueckgabe: (music21-Tonartname, z. B. "E-" oder "f#", Vorzeichenzahl).
     """
     h = pitch_class_histogram(notes)
     if h.sum() == 0:
         return "C", 0
+    # Der tiefste Schlusston ist meist der Grundton (trennt Dur von Paralleltonart)
+    end = max(n.offset + n.dur for n in notes)
+    final = min((n.pitch for n in notes if n.offset + n.dur > end - 1.5)) % 12
     best = (-2.0, "C", 0)
     for tonic in range(12):
         for profile, names, minor in ((_MAJOR, _MAJOR_NAMES, False),
                                       (_MINOR, _MINOR_NAMES, True)):
-            r = np.corrcoef(h, np.roll(profile, tonic))[0, 1]
+            r = np.corrcoef(h, np.roll(profile, tonic))[0, 1] + 0.05 * (tonic == final)
             if r > best[0]:
                 rel_major = (tonic + 3) % 12 if minor else tonic
                 best = (r, names[tonic], _SHARPS_MAJOR[rel_major])

@@ -57,11 +57,7 @@ async def api_transcribe(
         triplets=triplets,
         chord_symbols=chord_symbols,
         max_poly=max_poly,
-        transcribe=TranscribeParams(
-            onset_threshold=sensitivity,
-            frame_threshold=max(0.1, sensitivity - 0.2),
-            min_note_ms=min_note_ms,
-        ),
+        transcribe=TranscribeParams.from_sensitivity(sensitivity, min_note_ms=min_note_ms),
     )
     JOBS[job_id] = {"status": "wartet", "progress": 0.0, "message": "In Warteschlange"}
     threading.Thread(target=_work, args=(job_id, src, job_dir, opts), daemon=True).start()

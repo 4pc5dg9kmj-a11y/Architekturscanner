@@ -48,11 +48,8 @@ def main(argv: list[str] | None = None) -> int:
         triplets=args.triolen,
         chord_symbols=not args.keine_akkorde,
         max_poly=args.max_stimmen,
-        transcribe=TranscribeParams(
-            onset_threshold=args.empfindlichkeit,
-            frame_threshold=max(0.1, args.empfindlichkeit - 0.2),
-            min_note_ms=args.min_dauer,
-        ),
+        transcribe=TranscribeParams.from_sensitivity(
+            args.empfindlichkeit, min_note_ms=args.min_dauer),
     )
 
     failed = 0
@@ -63,8 +60,13 @@ def main(argv: list[str] | None = None) -> int:
             continue
         print(f"♪ {f.name}")
 
+        shown = ""
+
         def progress(msg: str, frac: float) -> None:
-            print(f"  [{frac * 100:5.1f} %] {msg}", flush=True)
+            nonlocal shown
+            if msg != shown:      # jede Stufe nur einmal ausgeben
+                print(f"  [{frac * 100:5.1f} %] {msg}", flush=True)
+                shown = msg
 
         try:
             res = pipeline.run(f, args.ausgabe, opts, progress, pdf=not args.kein_pdf)

@@ -90,10 +90,13 @@ def split_hands(notes: list[QNote], split: int = 60) -> tuple[list[QNote], list[
     return rh, lh
 
 
+_MELODY_LEVEL = 0.5   # leiser als die Haelfte des lautesten Tons = eher Fehlerkennung
+
+
 def _top(group: list[QNote]) -> QNote:
     """Hoechste Note, die nicht deutlich leiser ist als die lauteste."""
     loud = max(n.velocity for n in group)
-    return max((n for n in group if n.velocity >= 0.75 * loud), key=lambda n: n.pitch)
+    return max((n for n in group if n.velocity >= _MELODY_LEVEL * loud), key=lambda n: n.pitch)
 
 
 def extract_melody(notes: list[QNote], min_pitch: int = 55) -> tuple[list[QNote], list[QNote]]:
@@ -155,8 +158,6 @@ def build_score(spec: ScoreSpec):
             el.quarterLength = d
             part.insert(t, el)
 
-        if first and spec.chord_symbols:
-            _add_chord_symbols(part, spec, total, harmony)
         first = False
 
         # Luecken und das Ende bis zum letzten Taktstrich mit Pausen fuellen
@@ -171,7 +172,12 @@ def build_score(spec: ScoreSpec):
                                symbol="brace", barTogether=True)
         score.insert(0, sg)
 
-    return score.makeNotation()
+    score.makeNotation(inPlace=True)
+    # Erst jetzt: Vor der Takteinteilung eingefuegte Symbole gelten in music21 als
+    # klingende Akkorde und erzeugen Pausen, die ueber den Noten liegen.
+    if spec.chord_symbols and score.parts:
+        _add_chord_symbols(score.parts[0], spec, total, harmony)
+    return score
 
 
 def _add_chord_symbols(part, spec: ScoreSpec, total: float, harmony) -> None:
@@ -186,6 +192,7 @@ def _add_chord_symbols(part, spec: ScoreSpec, total: float, harmony) -> None:
             lo, hi = max(n.offset, k * seg), min(n.offset + n.dur, (k + 1) * seg)
             buckets[k].append(QNote(lo, hi - lo, n.pitch, n.velocity))
     prev = None
+    measures = list(part.getElementsByClass("Measure"))
     for k in range(int(total // seg)):
         name = chord_name(buckets.get(k, []), spec.sharps)
         if name and name != prev:
@@ -194,5 +201,6 @@ def _add_chord_symbols(part, spec: ScoreSpec, total: float, harmony) -> None:
             except Exception:  # unbekanntes Symbol
                 continue
             cs.writeAsChord = False
-            part.insert(k * seg, cs)
+            bar, pos = divmod(k * seg, spec.beats_per_bar)
+            measures[int(bar)].insert(pos, cs)
             prev = name
