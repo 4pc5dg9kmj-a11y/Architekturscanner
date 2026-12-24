@@ -56,14 +56,22 @@ def api_vectorize(  # ohne async: läuft im Threadpool und blockiert andere Anfr
     if corners:
         try:
             corner_pts = json.loads(corners)
-        except json.JSONDecodeError:
+        except (ValueError, RecursionError):
             corner_pts = None
         if not (isinstance(corner_pts, list) and len(corner_pts) == 4 and all(
-                isinstance(p, list) and len(p) == 2 and all(isinstance(v, (int, float)) and math.isfinite(v) for v in p)
+                isinstance(p, list) and len(p) == 2 and _in_bild(p, img.shape)
                 for p in corner_pts)):
             return JSONResponse({"error": "Es werden genau vier Eckpunkte benötigt."}, status_code=400)
     result = vectorize(img, params, corners=corner_pts, with_ocr=with_ocr)
     return JSONResponse(result)
+
+
+def _in_bild(p, shape) -> bool:
+    """Eckpunkt liegt im Bild oder höchstens ein Viertel daneben (begrenzt den Speicher)."""
+    return all(
+        isinstance(v, (int, float)) and not isinstance(v, bool) and -0.25 * n <= v <= 1.25 * n
+        for v, n in zip(p, (shape[1], shape[0]))
+    )
 
 
 @app.post("/api/export-dxf")

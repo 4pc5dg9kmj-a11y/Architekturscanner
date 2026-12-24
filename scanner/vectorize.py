@@ -59,7 +59,7 @@ def warp_perspective(img: np.ndarray, corners: list[list[float]]) -> np.ndarray:
     src = np.array(corners, dtype=np.float32)
     w = max(np.linalg.norm(src[1] - src[0]), np.linalg.norm(src[2] - src[3]))
     h = max(np.linalg.norm(src[3] - src[0]), np.linalg.norm(src[2] - src[1]))
-    w, h = int(round(w)), int(round(h))
+    w, h = max(1, int(round(w))), max(1, int(round(h)))
     dst = np.array([[0, 0], [w, 0], [w, h], [0, h]], dtype=np.float32)
     m = cv2.getPerspectiveTransform(src, dst)
     return cv2.warpPerspective(img, m, (w, h), flags=cv2.INTER_CUBIC,

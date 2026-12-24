@@ -6,7 +6,10 @@ Laden eines PDF-Lageplans nachgeladen). Läuft auf Handy, Tablet und PC.
 ## Schritt für Schritt (Assistent)
 
 Beim ersten Start (und über „Neues Projekt Schritt für Schritt“) führt ein
-Assistent durch das Projekt:
+Assistent durch das Projekt. Ein neues Projekt beginnt leer; der bisherige
+Entwurf bleibt im Tab „Übergabe“ unter „Frühere Stände“ (bis zu sechs, nur in
+diesem Browser). „Abbrechen“ stellt den Stand vor dem Assistenten wieder her.
+Adresse und Haushalt eines Projekts ändert „Angaben im Assistenten ändern“.
 
 1. **Grundstück** – Adresse eingeben. Das Bundesland wird erkannt (offline aus
    der Postleitzahl, mit laufendem Server exakt über die amtliche Adresssuche),
