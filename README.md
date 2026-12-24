@@ -81,7 +81,8 @@ einfach öffnen oder bei laufendem Server <http://localhost:8000/grundriss>.
   mit laufendem Server per Adresse live abrufen (`/api/geo/flurstuecke`).
 
 - Mehrere Geschosse, Nachbarschaftswünsche, automatische Varianten, GRZ/GFZ.
-- Export: PNG, SVG, DXF (Layer, Meter), Projekt als JSON. Undo/Redo.
+- Übergabe ans Büro: Planmappe (PDF), DXF, IFC, Prüfliste, Paket oder Link.
+  Konzept: [docs/MARKTKONZEPT.md](docs/MARKTKONZEPT.md)
 
 ## Installation & Start
 

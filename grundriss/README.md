@@ -20,7 +20,8 @@ Assistent durch das Projekt:
    DIN 18011); die Geschosszahl folgt aus Haustyp, B-Plan, Baufenster und GRZ,
    die Geschosse werden flächengleich verteilt.
 4. **Entwurfsziel** – schöne Architektur oder möglichst günstig.
-5. **Zusammenfassung** – alle abgeleiteten Vorgaben, dann „Grundriss erzeugen“.
+5. **Wünsche & Budget** (freiwillig) – Muss, Kann, Fragen, Budget, Termin.
+6. **Zusammenfassung** – alle abgeleiteten Vorgaben, dann „Grundriss erzeugen“.
 
 ## Amtliche Daten automatisch (ohne eigenen Server)
 
@@ -134,8 +135,26 @@ brauchen Verbindung). Layout für Handy (Touch, Safe Areas), Tablet und Desktop.
    Straßenseite wird geschätzt; je Kante Straße/Nachbar und Straßenbreite oder
    ein manueller Abstand. Alternativ Lageplan als Bild/PDF kalibrieren und
    Grenze nachzeichnen.
-5. **Export**: PNG, SVG, DXF (Layer für Grundstück, Baufenster,
-   Abstandsflächen, Wände, Türen, Fenster, Raumstempel), Projekt-JSON.
+5. **Übergabe** (Tab „Übergabe“): siehe unten.
+
+## Übergabe an das Architekturbüro
+
+- **Planmappe (PDF, A3)**: Deckblatt, Lageplan, bemaßte Grundrisse 1:100, zwei
+  Schnitte, vier Ansichten, Flächen und Baurecht, Baubeschreibung, Prüfliste,
+  Wünsche und Fotos. Jedes Blatt trägt „Vorentwurf – nicht geprüft“.
+- **CAD**: DXF (R12, Meter, Layer) und IFC4 (Wände, Decken, Öffnungen, Räume,
+  Dach, Treppe). Die Projektdatei (JSON) enthält den ganzen Entwurf.
+- **Paket (ZIP)** oder **Link**: Der Link enthält die Projektdaten selbst, es
+  gibt keinen Server. Wer den Link hat, kann den Entwurf öffnen. Fotos stecken
+  nur in Paket und Projektdatei.
+- **Prüfliste**: Regelverstöße und Hinweise mit Status und Anmerkungen beider
+  Seiten. **Varianten** merken, vergleichen, zurückholen. **Stand
+  festschreiben** schützt vor versehentlichen Änderungen; das ist keine
+  rechtliche Freigabe.
+
+Die App erstellt eine Entwurfsvorlage. Prüfung, Bauvorlagen und Nachweise
+bleiben bei der bauvorlageberechtigten Person und den Fachplanern.
+Marktkonzept: [docs/MARKTKONZEPT.md](../docs/MARKTKONZEPT.md)
 
 ## Entwurfsziel: schöne Architektur oder möglichst günstig
 
