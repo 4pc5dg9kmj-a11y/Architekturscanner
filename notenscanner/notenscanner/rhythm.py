@@ -85,10 +85,21 @@ def _tempo_candidates(env: np.ndarray, count: int = 5) -> list[tuple[float, floa
     peaks = [i for i in range(1, len(bpms) - 1)
              if score[i] >= score[i - 1] and score[i] > score[i + 1]]
     peaks.sort(key=lambda i: -score[i])
-    return [(float(score[i]), float(bpms[i])) for i in peaks[:count]] or [(0.0, 120.0)]
+    found = [(float(score[i]), float(bpms[i])) for i in peaks[:count]] or [(0.0, 120.0)]
+    # Sehr schnelles Tempo, aber das halbe passt fast genauso gut: halbes nehmen.
+    # Balladen wuerden sonst mit doppelt so vielen, zerhackten Takten notiert.
+    top, fast = found[0]
+    if fast > _FAST_BPM:
+        for value, bpm in found[1:]:
+            if abs(2 * bpm / fast - 1) < 0.04 and value > _HALF_LEVEL * top:
+                found.insert(0, (value, bpm))
+                break
+    return found
 
 
 _TYPICAL_BPM = 115.0
+_FAST_BPM = 140.0
+_HALF_LEVEL = 0.8
 
 
 def _track(env: np.ndarray, bpm: float, stiffness: float = 100.0) -> np.ndarray:

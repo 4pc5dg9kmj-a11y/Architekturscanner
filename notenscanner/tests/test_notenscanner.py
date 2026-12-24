@@ -99,6 +99,23 @@ def test_chord_symbols_do_not_add_rests(tmp_path):
     assert not list(part.recurse().getElementsByClass("Voice"))
 
 
+def test_chord_sequence_ignores_passing_notes_and_stays_in_key():
+    song = [(53, 57, 60), (58, 62, 65), (60, 64, 67), (53, 57, 60)]      # F Bb C F
+    notes = [QNote(i * 2, 2, p, 0.7) for i, c in enumerate(song) for p in c]
+    notes += [QNote(i * 2, 2, c[0] - 12, 0.7) for i, c in enumerate(song)]
+    notes += [QNote(0.5, 0.5, 66, 0.5), QNote(3, 0.5, 71, 0.5)]           # Stoertoene
+    assert harmony.chord_sequence(notes, 4, 2, -1) == ["F", "B-", "C", "F"]
+
+
+def test_leadsheet_chords_use_accompaniment():
+    """Akkorde wurden im Leadsheet nur aus der Melodie geraten."""
+    melody = [QNote(i, 1, 72, 0.8) for i in range(4)]
+    accomp = [QNote(0, 4, p, 0.8) for p in (41, 53, 57, 60)]
+    sc = score.build_score(score.ScoreSpec("T", "", 100, 4, "F", -1, staves=[
+        score.StaffSpec("Melodie", melody, "treble", "top")], harmony_notes=melody + accomp))
+    assert [c.figure for c in sc.recurse().getElementsByClass("ChordSymbol")] == ["F"]
+
+
 def test_german_key_labels():
     assert [pipeline._key_label(k) for k in ("A-", "f#", "B-", "B", "e-")] == \
         ["As-Dur", "fis-Moll", "B-Dur", "H-Dur", "es-Moll"]
@@ -200,6 +217,12 @@ def _pattern(bpm: float, meter: int, pickup: int, bars: int = 12):
         a = int(n.start * 22050)
         y[a:a + 2000] += 0.2 * np.hanning(2000) * np.sin(np.arange(2000) * 0.05 * n.pitch / 60)
     return y, notes
+
+
+def test_fast_pulse_of_a_ballad_is_notated_at_half_tempo():
+    """Achtel-Puls mit Akkordwechsel alle 4 Schlaege: 84 BPM, nicht 168."""
+    y, notes = _pattern(168, 8, 0)
+    assert abs(rhythm.build_grid(y, notes).bpm - 84) < 2
 
 
 @pytest.mark.parametrize("bpm", [84, 120])

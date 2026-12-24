@@ -118,7 +118,7 @@ def run(mp3: str | Path, out_dir: str | Path, opts: Options | None = None,
     spec = score.ScoreSpec(
         title=title, composer=composer, bpm=grid.bpm,
         beats_per_bar=grid.beats_per_bar, key_name=key_name, sharps=sharps,
-        staves=staves, chord_symbols=opts.chord_symbols, max_poly=opts.max_poly,
+        staves=staves, chord_symbols=opts.chord_symbols, harmony_notes=all_q, max_poly=opts.max_poly,
     )
 
     say("Setze Noten", 0.85)

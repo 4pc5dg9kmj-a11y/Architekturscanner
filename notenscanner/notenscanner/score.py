@@ -6,7 +6,7 @@ import math
 from collections import defaultdict
 from dataclasses import dataclass, field
 
-from .harmony import chord_name, spell
+from .harmony import chord_sequence, spell
 from .rhythm import QNote
 
 
@@ -32,6 +32,7 @@ class ScoreSpec:
     sharps: int
     staves: list[StaffSpec] = field(default_factory=list)
     chord_symbols: bool = True
+    harmony_notes: list[QNote] | None = None   # Noten fuer die Akkorde (sonst alle)
     max_poly: int = 5
 
 
@@ -182,19 +183,12 @@ def build_score(spec: ScoreSpec):
 
 def _add_chord_symbols(part, spec: ScoreSpec, total: float, harmony) -> None:
     """Akkordsymbole je halbem Takt (nur bei Akkordwechsel) eintragen."""
-    all_notes = [n for st in spec.staves for n in st.notes]
+    notes = spec.harmony_notes or [n for st in spec.staves for n in st.notes]
     seg = spec.beats_per_bar / 2 if spec.beats_per_bar % 2 == 0 else spec.beats_per_bar
-    buckets: dict[int, list[QNote]] = defaultdict(list)
-    for n in all_notes:
-        a = int(n.offset // seg)
-        b = int((n.offset + n.dur - 1e-6) // seg)
-        for k in range(a, b + 1):
-            lo, hi = max(n.offset, k * seg), min(n.offset + n.dur, (k + 1) * seg)
-            buckets[k].append(QNote(lo, hi - lo, n.pitch, n.velocity))
+    names = chord_sequence(notes, int(total // seg), seg, spec.sharps)
     prev = None
     measures = list(part.getElementsByClass("Measure"))
-    for k in range(int(total // seg)):
-        name = chord_name(buckets.get(k, []), spec.sharps)
+    for k, name in enumerate(names):
         if name and name != prev:
             try:
                 cs = harmony.ChordSymbol(name)

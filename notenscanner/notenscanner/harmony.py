@@ -72,43 +72,80 @@ def spell(midi: int, sharps: int) -> str:
 
 # --- Akkordsymbole -----------------------------------------------------------
 
-_CHORD_TEMPLATES = {
-    "": [0, 4, 7],
-    "m": [0, 3, 7],
-    "7": [0, 4, 7, 10],
-    "maj7": [0, 4, 7, 11],
-    "m7": [0, 3, 7, 10],
-    "dim": [0, 3, 6],
-    "sus4": [0, 5, 7],
+_CHORDS = {                      # Zusatz -> (Toene, Vorliebe)
+    "": ((0, 4, 7), 0.0),
+    "m": ((0, 3, 7), 0.0),
+    "7": ((0, 4, 7, 10), -0.06),
+    "m7": ((0, 3, 7, 10), -0.08),
+    "maj7": ((0, 4, 7, 11), -0.08),
+    "sus4": ((0, 5, 7), -0.10),
+    "dim": ((0, 3, 6), -0.10),
 }
+_CHANGE_COST = 0.12              # Akkordwechsel muss sich lohnen
+_FOREIGN_COST = 0.07             # je Akkordton ausserhalb der Tonart
+
+
+def chord_sequence(notes: list[QNote], segments: int, length: float,
+                   sharps: int) -> list[str | None]:
+    """Akkord je Abschnitt der Dauer ``length`` (Viertel), als beste Gesamtfolge.
+
+    Statt jeden Abschnitt einzeln zu raten, wird die ganze Folge gesucht, die
+    gut klingt, selten wechselt und moeglichst in der Tonart bleibt (Viterbi).
+    """
+    chroma = np.zeros((segments, 12))
+    bass = np.zeros((segments, 12))
+    for n in notes:
+        for k in range(max(0, int(n.offset // length)), segments):
+            share = min(n.offset + n.dur, (k + 1) * length) - max(n.offset, k * length)
+            if share <= 0:
+                break
+            weight = share * n.velocity ** 2
+            chroma[k, n.pitch % 12] += weight
+            if n.pitch < 52:
+                bass[k, n.pitch % 12] += weight
+
+    names, tones, bias = [], [], []
+    scale = {(7 * i + 7 * sharps - 7) % 12 for i in range(7)}
+    for root in range(12):
+        for suffix, (steps, liking) in _CHORDS.items():
+            pcs = [(root + i) % 12 for i in steps]
+            names.append(spell(root + 60, sharps)[:-1] + suffix)   # "B-" = Bb
+            mask = np.zeros(12)
+            mask[pcs] = 1 / np.sqrt(len(pcs))
+            tones.append(mask)
+            bias.append(liking - _FOREIGN_COST * sum(p not in scale for p in pcs))
+    masks, liked = np.array(tones), np.array(bias)
+    roots = np.repeat(np.arange(12), len(_CHORDS))
+
+    # Leise Abschnitte zaehlen weniger, damit dort der Nachbarakkord weiterklingt
+    size = np.linalg.norm(chroma, axis=1, keepdims=True)
+    typical = np.median(size[size > 0]) if (size > 0).any() else 1.0
+    trust = np.minimum(size / typical, 1.0)
+    fit = (chroma / (size + 1e-9)) @ masks.T
+    low = bass / (bass.sum(axis=1, keepdims=True) + 1e-9)
+    local = trust * (fit + liked + 0.25 * low[:, roots])
+
+    total, back = local[:1].copy(), []
+    for k in range(1, segments):
+        stay = total[-1]
+        jump = int(stay.argmax())
+        change = stay[jump] - _CHANGE_COST
+        back.append(np.where(stay >= change, np.arange(len(names)), jump))
+        total = np.vstack([total, np.maximum(stay, change) + local[k]])
+    if not segments:
+        return []
+    path = [int(total[-1].argmax())]
+    for step in reversed(back):
+        path.append(int(step[path[-1]]))
+    path.reverse()
+    first = int(np.argmax(size[:, 0] > 0))
+    return [names[c] if k >= first and (size > 0).any() else None
+            for k, c in enumerate(path)]
 
 
 def chord_name(notes: list[QNote], sharps: int) -> str | None:
-    """Akkordsymbol fuer eine Gruppe von Noten (z. B. ein Takt)."""
+    """Akkord einer einzelnen Notengruppe."""
     if not notes:
         return None
-    h = np.zeros(12)
-    lowest = min(n.pitch for n in notes)
-    for n in notes:
-        w = n.dur * (0.5 + n.velocity)
-        if n.pitch < lowest + 7:
-            w *= 1.8  # Basston zaehlt staerker
-        h[n.pitch % 12] += w
-    if h.sum() == 0:
-        return None
-    h /= h.sum()
-    best = (0.0, None)
-    for root in range(12):
-        for suffix, iv in _CHORD_TEMPLATES.items():
-            pcs = [(root + i) % 12 for i in iv]
-            inside = h[pcs].sum()
-            score = inside - 0.1 * len(iv) - (h.sum() - inside) * 0.8
-            if suffix == "":
-                score += 0.03  # einfache Dreiklaenge bevorzugen
-            if score > best[0]:
-                best = (score, (root, suffix))
-    if best[1] is None or best[0] < 0.1:
-        return None
-    root, suffix = best[1]
-    name = spell(root + 60, sharps)[:-1]  # music21-Schreibweise: "B-" = Bb
-    return name + suffix
+    end = max(n.offset + n.dur for n in notes)
+    return chord_sequence(notes, 1, end, sharps)[0]
