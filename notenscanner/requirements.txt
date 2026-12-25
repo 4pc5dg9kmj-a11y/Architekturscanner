@@ -1,0 +1,11 @@
+# Notenscanner – Abhaengigkeiten (Python 3.10 oder neuer)
+# Dazu kommt "basic-pitch" OHNE dessen Abhaengigkeiten (siehe install.sh /
+# install.bat): Gebraucht wird nur die mitgelieferte Modelldatei.
+numpy>=1.26
+scipy>=1.11
+soundfile>=0.12
+onnxruntime>=1.17
+music21>=9.1
+fastapi>=0.110
+uvicorn>=0.29
+python-multipart>=0.0.9
